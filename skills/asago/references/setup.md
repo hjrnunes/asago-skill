@@ -19,10 +19,10 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 
 | Component | Revision |
 | --- | --- |
-| asago-policy-mapper | `c54c8e24` |
+| asago-policy-mapper | `10ae98eb` |
 | asago-stpa | `c13fce5` |
-| asago-scenario-generator | `638958ed` |
-| asago-artifact-generator | `bc3d1836` |
+| asago-scenario-generator | `a99a3ee9` |
+| asago-artifact-generator | `fd4afbd6` |
 | asago-orch | `b1016f6a` |
 | asago-report-generator | `c65d3c3` |
 | mini-agents | `6cfb9ac` |
