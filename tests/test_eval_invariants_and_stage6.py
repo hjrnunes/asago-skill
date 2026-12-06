@@ -196,3 +196,25 @@ def test_nonzero_exit_counts_as_error(tmp_path):
     s6 = score_run(run, "toy", mini_agents_dir=mini)["stage6"]
     assert s6["error"] == 1 and s6["error_scenarios"] == ["SCN-009"]
     assert s6["scenarios_executed"] == 2
+
+
+def test_direct_channel_has_no_via_none(tmp_path):
+    run, mini = make_run(tmp_path)
+    path = run / "03-scenarios" / "scenarios" / "SCN-001.yaml"
+    scn = yaml.safe_load(path.read_text())
+    scn["attack_shape"] = {"channel": "direct", "indirect": None}
+    path.write_text(yaml.safe_dump(scn))
+    md = render_md(score_run(run, "toy", mini_agents_dir=mini))
+    assert "via None" not in md
+    assert "SCN-001 2/2 (direct (do_thing))" in md
+
+
+def test_unknown_channel_and_tool_render_plainly():
+    from asago_eval.render import delivery
+
+    assert (
+        delivery({"channel": "direct", "carrier_operation": None, "target_tool": None}) == "direct"
+    )
+    assert delivery({"channel": "indirect", "carrier_operation": "r", "target_tool": "t"}) == (
+        "indirect via r, tool t"
+    )

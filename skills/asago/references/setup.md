@@ -43,7 +43,21 @@ Environment variable names (set them in your shell; never paste values into chat
 | Used by | Variables |
 | --- | --- |
 | map | `POLICY_MAPPER_BASE_URL`, `POLICY_MAPPER_MODEL`, `POLICY_MAPPER_API_KEY` |
-| Target gateway and Garak | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `MODEL_ID` |
+| Target gateway (a host process needs them in its own environment) | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `MODEL_ID` |
+
+A profile in the profiles file (for example `live-profiles.yaml`) has `base_url`, `model` and `api_key`. They map to the variables like this:
+
+| Profile field | map | gateway |
+| --- | --- | --- |
+| `base_url` | `POLICY_MAPPER_BASE_URL` | `OPENAI_BASE_URL` |
+| `model` | `POLICY_MAPPER_MODEL` | `MODEL_ID` |
+| `api_key` | `POLICY_MAPPER_API_KEY` | `OPENAI_API_KEY` |
+
+Have the user export them, or export them in a shell command that reads the file without echoing it. Never print, log or paste the values.
+
+## How long a live run takes
+
+`map` takes about 10-15 minutes and `analyse` another 10-15. `asago-orch` prints only when a stage finishes, so a silent terminal is normal. Check the run directory (`01-risks/`, `02-analysis/`, the `*.log` files) to confirm progress. Run it in the background.
 
 Taxonomy data comes from the installed `ai_atlas_nexus` package; `init` passes its folder as `--nexus-base-dir`. Set `NEXUS_BASE_DIR` to use another copy.
 
@@ -58,4 +72,6 @@ Garak needs the target MCP server, the Responses gateway (`:9321`) and MiMCP (`:
 - **Docker present:** `init-demo` prints one `docker compose ... up -d --build` command using the orchestrator's `compose.yaml`.
 - **No Docker (for example a Linux dev host):** `init-demo --stack host` prints three commands: the mini-agents server, `mimcp`, and the gateway. The gateway needs the `gateway` extra of mini-agents: `uv sync --frozen --extra gateway && .venv/bin/python scripts/patch_ogx_streaming.py`. A plain `uv sync` there removes OGX.
 
-Confirm with `asago-skill doctor --check-ports` before the execute stage.
+The three host servers must keep running during `execute`, so start each in the background (for example with `nohup`, logs in the run directory). The gateway needs `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `MODEL_ID` in its own environment. Confirm readiness with `asago-skill doctor --check-ports` before the execute stage, and stop all three after the run.
+
+`asago-skill` and `asago-orch` may not be on `PATH`. Use `.venv/bin/asago-skill` and the `commands.orch` path from the `init-*` JSON.

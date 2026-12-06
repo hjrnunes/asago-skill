@@ -144,10 +144,20 @@ def run(
     ] = None,
     mini_agents_dir: MiniOpt = None,
     risk_keys_dir: KeysOpt = None,
-    stpa_profile: Annotated[str | None, typer.Option()] = None,
-    stpa_profiles: Annotated[str | None, typer.Option()] = None,
+    stpa_profile: Annotated[
+        str | None,
+        typer.Option(
+            "--profile", "--stpa-profile", help="Model profile for analyse, generate and author."
+        ),
+    ] = None,
+    stpa_profiles: Annotated[
+        str | None,
+        typer.Option("--profiles-file", "--stpa-profiles", help="Profiles file for the profile."),
+    ] = None,
     approved_profiles: Annotated[str | None, typer.Option()] = None,
-    author_profile: Annotated[str | None, typer.Option()] = None,
+    author_profile: Annotated[
+        str | None, typer.Option(help="Authoring profile (default: --profile).")
+    ] = None,
     garak_cmd: Annotated[
         str | None, typer.Option(help="Command that starts Garak, shell-quoted.")
     ] = None,
@@ -191,7 +201,7 @@ def run(
                 stpa_profile=stpa_profile,
                 stpa_profiles=stpa_profiles,
                 approved_profiles=approved_profiles,
-                author_profile=author_profile,
+                author_profile=author_profile or stpa_profile,
                 garak_cmd=garak_cmd,
                 nexus_base_dir=nexus_base_dir,
             )
@@ -208,6 +218,8 @@ def run(
                 "variant": var,
                 "run_dir": str(rd),
                 "orch_exit": code,
+                "orch_exit_code": code,
+                "refused": code == 3,
             }
             try:
                 sc, jp = _score_and_write(rd, dom, var, keys, mini, None, None)
@@ -215,18 +227,23 @@ def run(
             except (OSError, ValueError) as exc:
                 entry["score_error"] = str(exc)
             results.append(entry)
-    ok = all(r["orch_exit"] in (0, 3) and "score_error" not in r for r in results)
+    failed = any(r["orch_exit"] not in (0, 3) or "score_error" in r for r in results)
+    refused = any(r["refused"] for r in results)
+    status = "error" if failed else "refused" if refused else "ok"
     _emit(
         [
-            f"{r['domain']}/{r['variant']}: orch exit {r['orch_exit']}, "
-            f"{r.get('score', r.get('score_error'))}"
+            f"{r['domain']}/{r['variant']}: orch exit {r['orch_exit']}"
+            + (" (analyse refused)" if r["refused"] else "")
+            + f", {r.get('score', r.get('score_error'))}"
             for r in results
         ],
-        {"status": "ok" if ok else "error", "runs": results},
+        {"status": status, "runs": results},
         json_only,
     )
-    if not ok:
+    if failed:
         raise typer.Exit(1)
+    if refused:
+        raise typer.Exit(3)
 
 
 if __name__ == "__main__":

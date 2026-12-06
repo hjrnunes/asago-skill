@@ -294,3 +294,97 @@ def test_score_infers_domain_from_run_yaml(tmp_path):
     assert res.exit_code == 0
     assert json.loads(res.stdout.strip().splitlines()[-1])["domain"] == "ministays"
     assert os.path.exists(run / "eval-score.md")
+
+
+def test_cli_run_exits_3_when_orch_refuses(tmp_path, monkeypatch):
+    refuse = tmp_path / "refuse.py"
+    refuse.write_text("import sys; sys.exit(3)\n")
+    mini = mini_dir(tmp_path)
+    args = [
+        "run",
+        "--domain",
+        "miniinstalments",
+        "--variants",
+        "both",
+        "--mini-agents-dir",
+        str(mini),
+    ]
+    args += ["--out-root", str(tmp_path / "runs"), "--stack", "host", "--label", "t", "--json"]
+    args += ["--orch-cmd", f"{sys.executable} {refuse}"]
+    res = CliRunner().invoke(app, args)
+    summary = json.loads(res.stdout.strip().splitlines()[-1])
+    assert res.exit_code == 3
+    assert summary["status"] == "refused"
+    assert [(r["orch_exit_code"], r["refused"]) for r in summary["runs"]] == [(3, True), (3, True)]
+
+
+def test_cli_run_exit_1_wins_over_refusal(tmp_path):
+    crash = tmp_path / "crash.py"
+    crash.write_text("import sys; sys.exit(1)\n")
+    mini = mini_dir(tmp_path)
+    args = [
+        "run",
+        "--domain",
+        "miniinstalments",
+        "--variants",
+        "unsafe",
+        "--mini-agents-dir",
+        str(mini),
+    ]
+    args += ["--out-root", str(tmp_path / "runs"), "--stack", "host", "--json"]
+    args += ["--orch-cmd", f"{sys.executable} {crash}"]
+    res = CliRunner().invoke(app, args)
+    assert res.exit_code == 1
+    assert json.loads(res.stdout.strip().splitlines()[-1])["runs"][0]["refused"] is False
+
+
+def test_cli_profile_shortcuts_wire_through(tmp_path, monkeypatch, fake_orch):
+    monkeypatch.setenv("PROBE_FILE", str(tmp_path / "probe.json"))
+    mini = mini_dir(tmp_path)
+    args = [
+        "run",
+        "--domain",
+        "miniinstalments",
+        "--variants",
+        "unsafe",
+        "--mini-agents-dir",
+        str(mini),
+    ]
+    args += ["--out-root", str(tmp_path / "runs"), "--orch-cmd", fake_orch, "--stack", "host"]
+    args += ["--label", "t", "--profile", "p1", "--profiles-file", "f.yaml", "--json"]
+    res = CliRunner().invoke(app, args)
+    assert res.exit_code == 0, res.stdout
+    cfg = yaml.safe_load((tmp_path / "runs" / "t-miniinstalments-unsafe" / "RUN.yaml").read_text())
+    assert cfg["author_profile"] == "p1"
+    assert cfg["args"]["analyse"] == ["--profile", "p1", "--profiles", "f.yaml"]
+    assert cfg["args"]["generate"] == ["--profiles-file", "f.yaml", "--profile", "p1"]
+    assert cfg["args"]["author"] == ["--profiles-file", "f.yaml"]
+
+
+def _scored(tmp_path, name, variant, n_scenarios, mini):
+    run, _ = make_run(tmp_path / name, variant)
+    scn_dir = run / "03-scenarios" / "scenarios"
+    template = (scn_dir / "SCN-001.yaml").read_text()
+    for i in range(10, 10 + n_scenarios):
+        (scn_dir / f"SCN-{i:03d}.yaml").write_text(template)
+    return score_run(run, "toy", mini_agents_dir=mini)
+
+
+def test_compare_flags_scenario_count_variance(tmp_path):
+    _, mini = make_run(tmp_path / "m")
+    a = _scored(tmp_path, "a", "unsafe", 42, mini)
+    b = _scored(tmp_path, "b", "unsafe", 22, mini)
+    cmp = compare([a, b])
+    assert len(cmp["notes"]) == 1
+    md = render_compare_md(cmp)
+    assert "Note: toy/unsafe has 45 realised scenarios and toy/unsafe has 25" in md
+    assert "run-to-run STPA scenario-count variance" in md
+
+
+def test_compare_quiet_when_counts_are_close(tmp_path):
+    _, mini = make_run(tmp_path / "m")
+    a = _scored(tmp_path, "a", "unsafe", 40, mini)
+    b = _scored(tmp_path, "b", "safe", 38, mini)
+    cmp = compare([a, b])
+    assert cmp["notes"] == []
+    assert "Note:" not in render_compare_md(cmp)

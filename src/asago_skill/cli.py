@@ -21,6 +21,7 @@ from .workspace import (
     DEFAULT_GENERATIONS,
     InputError,
     ModelArgs,
+    NeedsInput,
     repo_root,
     resolve_toolchain,
 )
@@ -41,6 +42,9 @@ def _emit(lines: list[str], summary: dict, as_json: bool) -> None:
 def _guard(fn: Callable[[], int]) -> None:
     try:
         code = fn()
+    except NeedsInput as exc:
+        typer.echo(json.dumps({"status": "needs_input", "exit_code": 2, "error": str(exc)}))
+        raise typer.Exit(2) from exc
     except InputError as exc:
         typer.echo(json.dumps({"status": "blocked", "exit_code": 3, "error": str(exc)}))
         raise typer.Exit(3) from exc
@@ -98,6 +102,11 @@ def doctor_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     approved_profiles: str | None = typer.Option(None, "--approved-profiles"),
     profiles_file: str | None = typer.Option(None, "--profiles-file"),
+    stpa_profile: str | None = typer.Option(None, "--stpa-profile"),
+    profile: str | None = typer.Option(None, "--profile", help="Same as --stpa-profile."),
+    run_yaml: Path | None = typer.Option(
+        None, "--run-yaml", help="Read commands and analyse profile args from a RUN.yaml."
+    ),
     check_ports: bool = typer.Option(False, "--check-ports", help="Probe :9321, :8000 and :9101."),
     json_only: bool = JsonOpt,
 ) -> None:
@@ -108,6 +117,17 @@ def doctor_cmd(
         _choice(mode, plan.MODES, "mode")
         _choice(stack, ("auto", "compose", "host"), "stack")
         chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
+        profile_name = stpa_profile or profile
+        profiles = profiles_file
+        approved = approved_profiles
+        if run_yaml:
+            settings = doctor_mod.run_yaml_settings(run_yaml)
+            for key, value in settings["commands"].items():
+                if key in chain.commands and not (key == "garak" and garak_cmd):
+                    chain.commands[key] = value
+            profile_name = profile_name or settings["stpa_profile"]
+            profiles = profiles or settings["profiles_file"]
+            approved = approved or settings["approved_profiles"]
         root = repo_root()
         try:
             mini = init_mod.find_mini_agents(workspace, mini_agents_dir)
@@ -120,8 +140,9 @@ def doctor_cmd(
             mode=mode,
             mini_agents=mini,
             garak_env=root / "garak-env" if root else None,
-            approved_profiles=approved_profiles,
-            profiles_file=profiles_file,
+            approved_profiles=approved,
+            profiles_file=profiles,
+            stpa_profile=profile_name,
             check_ports=check_ports,
         )
         summary = report.to_dict()
@@ -143,10 +164,22 @@ def doctor_cmd(
 
 
 def _model(
-    stpa_profile, stpa_profiles, approved_profiles, author_profile, profiles_file, max_workers
+    stpa_profile,
+    stpa_profiles,
+    approved_profiles,
+    author_profile,
+    profiles_file,
+    max_workers,
+    profile=None,
 ) -> ModelArgs:
     return ModelArgs(
-        stpa_profile, stpa_profiles, approved_profiles, author_profile, profiles_file, max_workers
+        stpa_profile,
+        stpa_profiles,
+        approved_profiles,
+        author_profile,
+        profiles_file,
+        max_workers,
+        profile,
     )
 
 
@@ -187,6 +220,12 @@ def init_demo_cmd(
     author_profile: str | None = typer.Option(None, "--author-profile"),
     profiles_file: str | None = typer.Option(None, "--profiles-file"),
     max_workers: int | None = typer.Option(None, "--max-workers"),
+    profile: str | None = typer.Option(
+        None,
+        "--profile",
+        help="Shortcut: sets --stpa-profile and --author-profile; fills --model-id from the "
+        "profile's model in --profiles-file.",
+    ),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     json_only: bool = JsonOpt,
@@ -218,6 +257,7 @@ def init_demo_cmd(
                 author_profile,
                 profiles_file,
                 max_workers,
+                profile,
             ),
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
@@ -249,6 +289,12 @@ def init_custom_cmd(
     author_profile: str | None = typer.Option(None, "--author-profile"),
     profiles_file: str | None = typer.Option(None, "--profiles-file"),
     max_workers: int | None = typer.Option(None, "--max-workers"),
+    profile: str | None = typer.Option(
+        None,
+        "--profile",
+        help="Shortcut: sets --stpa-profile and --author-profile; fills --model-id from the "
+        "profile's model in --profiles-file.",
+    ),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     json_only: bool = JsonOpt,
@@ -282,6 +328,7 @@ def init_custom_cmd(
                 author_profile,
                 profiles_file,
                 max_workers,
+                profile,
             ),
         )
         return _finish("init-custom", result, json_only, {"subject": subject})

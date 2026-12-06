@@ -23,6 +23,7 @@ from .workspace import (
     new_run_dir,
     orch_commands,
     repo_root,
+    resolve_model,
     stage_args,
     validate_run_yaml,
     write_run_yaml,
@@ -49,6 +50,20 @@ class Result:
             "notes": self.notes,
             "run_yaml_validated": self.validated,
         }
+
+
+LIVE_NOTES = (
+    "map reads POLICY_MAPPER_BASE_URL, POLICY_MAPPER_MODEL and POLICY_MAPPER_API_KEY: export "
+    "them from base_url, model and api_key of your profile in the profiles file. Never print them.",
+    "Expect map to take about 10-15 min and analyse another 10-15 min. asago-orch prints only "
+    "when a stage finishes, so silent output is normal; new files in the run directory show "
+    "progress.",
+)
+HOST_NOTES = (
+    "Host stack: run the three servers in the background (nohup, logs in the run directory) and "
+    "stop them after the run. The gateway needs OPENAI_API_KEY, OPENAI_BASE_URL and MODEL_ID in "
+    "its own environment. Confirm all three ports with asago-skill doctor --check-ports.",
+)
 
 
 def find_mini_agents(workspace: Path | None, explicit: Path | None) -> Path:
@@ -135,7 +150,7 @@ def init_demo(
     ):
         if value not in allowed:
             raise InputError(f"{label} must be one of {', '.join(allowed)}")
-    model = model or ModelArgs()
+    model, model_id = resolve_model(model or ModelArgs(), model_id)
     mini = find_mini_agents(workspace, mini_agents_dir)
     case = mini / "cases" / domain
     decl = mini / "src" / "mini_agents" / "declarations" / domain
@@ -151,7 +166,9 @@ def init_demo(
         "tools_completeness": case_run.get("tools_completeness", "complete"),
     }
     review: list[str] = []
-    notes = list(toolchain.notes)
+    notes = list(toolchain.notes) + list(LIVE_NOTES)
+    if subject == "built" and stack == "host":
+        notes += HOST_NOTES
     if subject == "built":
         cfg["target_profile"] = snap.add_json("target-profile", case / "target-profile.json")
         cfg["runtime_contract"] = snap.add_json("runtime-contract", case / "runtime-contract.json")
@@ -241,7 +258,7 @@ def init_custom(
         ]
         if missing:
             raise InputError(f"a built target needs {', '.join(missing)}")
-    model = model or ModelArgs()
+    model, model_id = resolve_model(model or ModelArgs(), model_id)
     for path in [*policies, use_case, *(supporting or [])]:
         if not Path(path).expanduser().is_file():
             raise InputError(f"{path} is not a readable file")
@@ -294,6 +311,6 @@ def init_custom(
         commands,
         review,
         manifest,
-        list(toolchain.notes),
+        list(toolchain.notes) + list(LIVE_NOTES),
         validate_run_yaml(run_yaml),
     )

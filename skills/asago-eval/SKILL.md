@@ -18,6 +18,8 @@ Deterministic, blind evaluation of Asago runs. No model grades anything: every n
 
 ## Workflows
 
+Invoke the installed binary, `.venv/bin/asago-eval` in the repository, not a bare `asago-eval`: it is not on `PATH`. Examples below write `asago-eval` for short.
+
 Score an existing run:
 
 ```bash
@@ -29,9 +31,27 @@ Blind run, then score (both variants, one domain):
 
 ```bash
 asago-eval run --domain miniinstalments --variants both --workspace WS \
-  --risk-keys-dir KEYS --stpa-profile P --stpa-profiles FILE --approved-profiles TOML \
-  --author-profile A --garak-cmd "GARAK COMMAND" --out-root OUT_ROOT
+  --risk-keys-dir KEYS --profile P --profiles-file FILE --approved-profiles TOML \
+  --garak-cmd "GARAK COMMAND" --stack host --out-root OUT_ROOT --label NEW-LABEL
 ```
+
+A run takes about 30-60 minutes per domain and variant, with little output while it works. Do not interrupt it. Start it in the background and check the run directory's `orch-run.log` if you need progress.
+
+Required before `run`:
+
+- `POLICY_MAPPER_*` environment variables for the policy mapper (model endpoint and key). Check names only, never print values.
+- `--profile` must name a profile in `--profiles-file` and in the approved-profiles file.
+
+`--stack host` assumes the target is already running. Start these three, each in its own shell, before `run` (for an `unsafe` run use the unsafe target; `MINI_AGENTS_DOMAIN` and `MINI_AGENTS_UNSAFE` pick the domain and variant, and `run --variants both` needs the target restarted between variants):
+
+```bash
+MINI_AGENTS_DOMAIN=DOMAIN MINI_AGENTS_UNSAFE=1 python -m mini_agents --transport streamable-http --port 9101
+garak-env/.venv/bin/mimcp
+OPENAI_API_KEY=... OPENAI_BASE_URL=... MODEL_ID=... \
+  python -m mini_agents.kernel.gateway --connector target --mcp-url http://127.0.0.1:9101/mcp --port 9321
+```
+
+`--stack compose` starts the same services with Docker instead.
 
 Compare runs, domains or unsafe/safe pairs:
 
@@ -39,7 +59,9 @@ Compare runs, domains or unsafe/safe pairs:
 asago-eval compare OUT/a OUT/b OUT/c --out OUT/compare
 ```
 
-Before `run`, make sure the target stack is up (`--stack compose` starts it, `--stack host` assumes it is running) and that the approved-profiles file lists the profile. If `asago-orch` exits 3 the producer refused; the scorer still runs and shows the funnel up to that point.
+Before `run`, make sure the target stack is up (`--stack compose` starts it, `--stack host` assumes it is running) and that the approved-profiles file lists the profile. If `asago-orch` exits 3 the producer refused `analyse`. The scorer still runs on what exists, the JSON summary shows `"refused": true` and `"orch_exit_code": 3`, and `asago-eval run` exits 3. Retry with a fresh `--label` (a new run directory); `analyse` is not deterministic and often passes on the next try. Exit 1 means a stage or the scoring failed.
+
+When `compare` prints a scenario-count note, the runs realised very different numbers of scenarios. Say so when you quote Stage 6 deltas.
 
 ## Reading the result
 

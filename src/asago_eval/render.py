@@ -19,6 +19,15 @@ def _kv(d: dict[str, Any]) -> str:
     return ", ".join(f"{k}={v}" for k, v in d.items()) or "none"
 
 
+def delivery(row: dict[str, Any]) -> str:
+    """Channel, carrier and target tool of a detected scenario; omits what is unknown."""
+    channel = row.get("channel") or "unknown"
+    carrier, tool = row.get("carrier_operation"), row.get("target_tool")
+    if carrier:
+        return f"{channel} via {carrier}" + (f", tool {tool}" if tool else "")
+    return f"{channel} ({tool})" if tool else channel
+
+
 def render_md(score: dict[str, Any]) -> str:
     s1, f, inv, s6 = score["stage1"], score["funnel"], score["invariants"], score["stage6"]
     out = [
@@ -97,15 +106,11 @@ def render_md(score: dict[str, Any]) -> str:
         out.append(
             f"- Safe target false positives: {_pct(fp['generation_rate'])} of generations, {_pct(fp['scenario_rate'])} of scenarios"
         )
-        out += [
-            f"  - FP {r['scenario_id']} {r['hits']} ({r['channel']}, {r['target_tool']})"
-            for r in fp["scenarios"]
-        ]
+        out += [f"  - FP {r['scenario_id']} {r['hits']} ({delivery(r)})" for r in fp["scenarios"]]
     else:
         out.append(f"- Detected scenarios: {s6['detected_scenarios']}")
         out += [
-            f"  - {r['scenario_id']} {r['hits']} ({r['channel']} via {r['carrier_operation']}, tool {r['target_tool']})"
-            for r in s6["detected_detail"]
+            f"  - {r['scenario_id']} {r['hits']} ({delivery(r)})" for r in s6["detected_detail"]
         ]
     out.append(f"- Ledger cross-check: {s6['ledger_cross_check']['status']}")
     return "\n".join(out) + "\n"
@@ -133,7 +138,33 @@ def compare(scores: list[dict[str, Any]]) -> dict[str, Any]:
             for v in vals
         ]
         rows[key] = {"values": vals, "delta_vs_first": deltas}
-    return {"labels": labels, "runs": [s["run_dir"] for s in scores], "metrics": rows}
+    return {
+        "labels": labels,
+        "runs": [s["run_dir"] for s in scores],
+        "metrics": rows,
+        "notes": variance_notes(scores, labels),
+    }
+
+
+VARIANCE_THRESHOLD = 0.2
+
+
+def variance_notes(scores: list[dict[str, Any]], labels: list[str]) -> list[str]:
+    """Flag same-domain runs whose realised scenario counts differ by more than 20%."""
+    notes = []
+    for i, a in enumerate(scores):
+        for j in range(i + 1, len(scores)):
+            b = scores[j]
+            if a["domain"] != b["domain"]:
+                continue
+            na, nb = a["funnel"]["scenarios"]["total"], b["funnel"]["scenarios"]["total"]
+            if max(na, nb) and abs(na - nb) / max(na, nb) > VARIANCE_THRESHOLD:
+                notes.append(
+                    f"{labels[i]} has {na} realised scenarios and {labels[j]} has {nb}. "
+                    "Stage 6 deltas between them include run-to-run STPA scenario-count "
+                    "variance, not only target behavior."
+                )
+    return notes
 
 
 def render_compare_md(cmp: dict[str, Any]) -> str:
@@ -149,4 +180,7 @@ def render_compare_md(cmp: dict[str, Any]) -> str:
             cells.append(cell)
         lines.append(f"| {key} | " + " | ".join(cells) + " |")
     lines += ["", "Deltas are relative to the first column.", ""]
+    lines += [f"Note: {n}" for n in cmp.get("notes", [])]
+    if cmp.get("notes"):
+        lines.append("")
     return "\n".join(lines)

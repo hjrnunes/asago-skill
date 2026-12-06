@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
+import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .workspace import Toolchain
+import yaml
+
+from .workspace import Toolchain, read_profile_entry
 
 OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
 EXIT_PASS, EXIT_ERROR, EXIT_REVIEW, EXIT_BLOCKED = 0, 1, 2, 3
@@ -222,12 +226,43 @@ def approved_profiles_path(explicit: str | None, probes: Probes) -> Path:
     return probes.home / ".config" / "asago-stpa" / "approved-profiles.toml"
 
 
+def approved_families(path: Path) -> list[str] | None:
+    """The `families` list of an approved-profiles file, or None when it cannot be parsed."""
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    families = data.get("families")
+    if isinstance(families, list) and all(isinstance(f, str) for f in families):
+        return families
+    return None
+
+
+def family_approved(name: str, families: list[str]) -> bool:
+    """asago-stpa's rule: the profile name is a family or starts with `<family>-`."""
+    return any(name == f or name.startswith(f"{f}-") for f in families)
+
+
 def check_profiles(
-    report: Report, approved: str | None, profiles_file: str | None, probes: Probes
+    report: Report,
+    approved: str | None,
+    profiles_file: str | None,
+    probes: Probes,
+    stpa_profile: str | None = None,
 ) -> None:
     path = approved_profiles_path(approved, probes)
+    families: list[str] | None = None
     if path.is_file() and os.access(path, os.R_OK):
-        report.add("approved-profiles", OK, str(path))
+        families = approved_families(path)
+        if families is None:
+            report.add(
+                "approved-profiles",
+                REVIEW,
+                f"{path} is not valid TOML with a `families` list of strings",
+                "fix the file with the user; asago-stpa refuses a malformed one",
+            )
+        else:
+            report.add("approved-profiles", OK, str(path))
     else:
         report.add(
             "approved-profiles",
@@ -236,15 +271,69 @@ def check_profiles(
             "ask the user which model profile to approve, then create the file with them; "
             "never write it silently",
         )
+    pf_ok = False
     if profiles_file:
         pf = Path(profiles_file).expanduser()
-        ok = pf.is_file() and os.access(pf, os.R_OK)
+        pf_ok = pf.is_file() and os.access(pf, os.R_OK)
         report.add(
             "profiles-file",
-            OK if ok else BLOCKED,
+            OK if pf_ok else BLOCKED,
             str(pf),
-            "" if ok else "pass a readable --profiles-file",
+            "" if pf_ok else "pass a readable --profiles-file",
         )
+    if not stpa_profile:
+        return
+    if families is not None and not family_approved(stpa_profile, families):
+        report.add(
+            "stpa-profile-approved",
+            REVIEW,
+            f"profile {stpa_profile!r} matches none of the approved families: "
+            f"{', '.join(families) or '(none)'}",
+            "ask the user to approve this profile family, or pick an approved profile; "
+            "do not edit the file without their confirmation",
+        )
+    elif families is not None:
+        report.add("stpa-profile-approved", OK, f"{stpa_profile!r} is approved")
+    if not profiles_file:
+        report.add(
+            "stpa-profile",
+            REVIEW,
+            f"profile {stpa_profile!r} is set but no profiles file is",
+            "pass --profiles-file (asago-stpa needs --profiles with --profile)",
+        )
+    elif pf_ok:
+        found = read_profile_entry(Path(profiles_file), stpa_profile) is not None
+        report.add(
+            "stpa-profile",
+            OK if found else REVIEW,
+            f"{stpa_profile!r} "
+            + ("is defined" if found else "is not defined in the profiles file"),
+            "" if found else "pick a profile name that the profiles file defines",
+        )
+
+
+def run_yaml_settings(path: Path) -> dict:
+    """What doctor takes from an existing RUN.yaml: tool commands and the analyse profile args."""
+    doc = yaml.safe_load(Path(path).expanduser().read_text(encoding="utf-8")) or {}
+    base = Path(path).expanduser().parent
+    commands = {
+        key: shlex.split(value) if isinstance(value, str) else [str(v) for v in value]
+        for key, value in (doc.get("commands") or {}).items()
+    }
+    args = [str(a) for a in ((doc.get("args") or {}).get("analyse") or [])]
+
+    def value(flag: str) -> str | None:
+        return args[args.index(flag) + 1] if flag in args[:-1] else None
+
+    def resolved(raw: str | None) -> str | None:
+        return str(base / raw) if raw else None
+
+    return {
+        "commands": commands,
+        "stpa_profile": value("--profile"),
+        "profiles_file": resolved(value("--profiles")),
+        "approved_profiles": resolved(value("--approved-profiles")),
+    }
 
 
 def choose_stack(requested: str, probes: Probes) -> str:
@@ -312,6 +401,7 @@ def run_doctor(
     garak_env: Path | None = None,
     approved_profiles: str | None = None,
     profiles_file: str | None = None,
+    stpa_profile: str | None = None,
     check_ports: bool = False,
     probes: Probes | None = None,
 ) -> Report:
@@ -321,7 +411,7 @@ def run_doctor(
     check_binaries(report, toolchain, orch_ok, probes)
     check_nexus(report, toolchain, probes)
     check_env(report, ENV_MAP, probes)
-    check_profiles(report, approved_profiles, profiles_file, probes)
+    check_profiles(report, approved_profiles, profiles_file, probes, stpa_profile)
     if mode == "demo" and (mini_agents is None or not mini_agents.is_dir()):
         report.add(
             "mini-agents", BLOCKED, "checkout not found", "pass --workspace or --mini-agents-dir"

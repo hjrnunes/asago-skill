@@ -34,6 +34,10 @@ TOOLS: dict[str, tuple[str, str, tuple[str, ...]]] = {
 ORCH = ("asago-orch", "asago-orch")
 
 
+class NeedsInput(Exception):
+    """The command cannot continue until the user supplies something (the CLI maps it to exit 2)."""
+
+
 class InputError(Exception):
     """A user-supplied input is missing or unusable (the CLI maps it to exit 3)."""
 
@@ -220,6 +224,58 @@ class ModelArgs:
     author_profile: str | None = None
     profiles_file: str | None = None
     max_workers: int | None = None
+    profile: str | None = None
+
+
+def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
+    """The mapping for profile `name`, or None. Accepts `NAME:` or `profiles: {NAME:}` files."""
+    try:
+        data = yaml.safe_load(Path(profiles_file).expanduser().read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    nested = data.get("profiles")
+    for table in (data, nested if isinstance(nested, dict) else {}):
+        if isinstance(table.get(name), dict):
+            return table[name]
+    return None
+
+
+def profile_model(profiles_file: Path, name: str) -> str | None:
+    """The `model` of a profile. Nothing else is read out of the entry, least of all the key."""
+    entry = read_profile_entry(profiles_file, name)
+    model = (entry or {}).get("model")
+    return model if isinstance(model, str) and model else None
+
+
+def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, str | None]:
+    """Apply the --profile shortcut and the profiles-file defaults, and fail fast.
+
+    Raises NeedsInput when a profile is named without a usable profiles file, before any
+    run directory exists, so a bad setup cannot waste a long map stage.
+    """
+    out = ModelArgs(**vars(model))
+    if out.profile:
+        out.stpa_profile = out.stpa_profile or out.profile
+        out.author_profile = out.author_profile or out.profile
+    out.stpa_profiles = out.stpa_profiles or out.profiles_file
+    out.profiles_file = out.profiles_file or out.stpa_profiles
+    if out.stpa_profile and not out.profiles_file:
+        raise NeedsInput(
+            "an analyse profile is named but no profiles file is: pass --profiles-file FILE "
+            "(or --stpa-profiles FILE). asago-stpa cannot read a profile without it."
+        )
+    if out.profiles_file and (out.stpa_profile or out.author_profile):
+        path = Path(out.profiles_file).expanduser()
+        if not path.is_file():
+            raise InputError(f"profiles file {path} is not a readable file")
+        for name in {out.stpa_profile, out.author_profile} - {None}:
+            if read_profile_entry(path, name) is None:
+                raise NeedsInput(f"profile {name!r} is not defined in {path}")
+        if not model_id and out.profile:
+            model_id = profile_model(path, out.profile)
+    return out, model_id
 
 
 def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:

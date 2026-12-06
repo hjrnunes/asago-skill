@@ -13,7 +13,7 @@ Every `asago-skill` command prints readable text, then one JSON object on the la
 
 ```text
 asago-skill plan --mode {demo|custom} --subject {built|proposed}
-asago-skill doctor [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
+asago-skill doctor [--run-yaml RUN.yaml] [--profile NAME | --stpa-profile NAME] [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
                    [--stack {auto|compose|host}] [--check-ports] [--mini-agents-dir DIR]
                    [--approved-profiles FILE] [--profiles-file FILE]
                    [--garak-cmd CMD] [--garak-pythonpath PATH]
@@ -28,7 +28,16 @@ asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case F
 asago-skill scaffold-mcp --url URL --out DIR
 ```
 
-Model options for `init-demo` and `init-custom`: `--stpa-profile`, `--stpa-profiles FILE`, `--approved-profiles FILE`, `--author-profile`, `--profiles-file FILE` (generate and author), `--max-workers N`. Without them, `RUN.yaml` carries placeholders and the command exits `2`.
+Model options for `init-demo` and `init-custom`:
+
+- `--profile NAME`: shortcut. Sets `--stpa-profile` and `--author-profile` when those are omitted, and for `init-demo` takes `--model-id` from the profile's `model` in the profiles file (only `model` is read, never the key).
+- `--profiles-file FILE` and `--stpa-profiles FILE` default to each other, so one of them is enough.
+- `--stpa-profile NAME` with no profiles file exits `2` before anything is written. So does a name the profiles file does not define.
+- `--approved-profiles FILE`, `--author-profile`, `--max-workers N`.
+
+Without an author profile or model id, `RUN.yaml` carries placeholders and the command exits `2`.
+
+`doctor --run-yaml RUN.yaml` takes tool commands (including `garak`) and the analyse `--profile`, `--profiles` and `--approved-profiles` from an existing run; a CLI flag wins. With a profile known, doctor parses `approved-profiles.toml` and reports `needs_input` if the profile is not one of the listed `families` (a family name matches itself and `<family>-...`).
 
 `doctor` reports environment variable names as set or unset. It never reads a value into its output.
 

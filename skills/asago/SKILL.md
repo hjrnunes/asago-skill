@@ -5,7 +5,7 @@ description: Run the Asago policy-to-Garak pipeline. Use when the user wants to 
 
 # Asago
 
-Asago turns policy documents into risk-based Garak tests: map, analyse, generate, author, export, execute, report. You drive it with `asago-skill` (setup) and `asago-orch` (the pipeline). If the commands are missing, read [references/setup.md](references/setup.md).
+Asago turns policy documents into risk-based Garak tests: map, analyse, generate, author, export, execute, report. You drive it with `asago-skill` (setup) and `asago-orch` (the pipeline). Neither is necessarily on `PATH`: call `.venv/bin/asago-skill` from the repository (or `uv run asago-skill`), and run `asago-orch` by the exact path in the `commands.orch` field of the `init-*` JSON. If they are missing, read [references/setup.md](references/setup.md).
 
 ## Rules
 
@@ -14,18 +14,20 @@ Asago turns policy documents into risk-based Garak tests: map, analyse, generate
 3. **Never write pipeline outputs yourself.** Every risk, analysis, scenario, package and verdict comes from `asago-orch`. If a stage fails, report the error and its log path. Do not fill the gap.
 4. **Keep states distinct.** A risk match is not a finding. A scenario is not an authored package. An exported probe is not a vulnerability. `inconclusive` is not a pass. Use those words exactly when you summarise.
 5. **Fresh run, no leaked secrets.** Each assessment gets its own run directory from `init-demo` or `init-custom`, outside the repository. Never print, write or commit an API key. Check variables by name only (`doctor` does this). Do not create or edit `approved-profiles.toml` without the user confirming the model profile.
-6. **A refused analysis is a result.** If `asago-orch` exits `3`, run `asago-orch run --config RUN.yaml --out RUN --from report --to report`, open the report, and explain the blockers from the Analysis and Brief views. See [references/review-guide.md](references/review-guide.md). Do not retry with a rewritten brief unless the user asks.
+6. **A refused analysis is a result.** If `asago-orch` exits `3`, run `asago-orch run --config RUN.yaml --out RUN --from report --to report`, open the report, and explain the blockers from the Analysis and Brief views. See [references/review-guide.md](references/review-guide.md). Do not rewrite the brief yourself. In demo mode, offer two options and let the user choose: rerun unchanged (the analysis model is not deterministic, so a refusal can clear), or start a new run with `--maturity production`, the fullest use case. For a claim-conflict refusal (`CCF-*`), explain which claims disagree; see the review guide.
 7. **Warn about the report.** `07-report/report.html` embeds unredacted policy text, adversarial prompts, tool calls and target replies. Say so when you hand it over, and tell the user to review it before sharing outside their organisation.
 
 ## Flow
 
 1. Ask: demo or custom? Then `proposed` or `built` (demo is `built` unless the user wants design-time only).
 2. `asago-skill plan ...`, paste it.
-3. `asago-skill doctor --subject <s> [--mode demo] [--workspace DIR] [--check-ports]`. Exit `0` go on; `2` ask the user for what it names; `3` stop and fix the blockers it lists.
-4. Demo: ask domain (`miniinstalments`, `ministays`, `miniclinic`), variant (`unsafe` shows detections, `safe` is the control), maturity (`design` default, `pitch` shortest, `production` fullest). Run `asago-skill init-demo ...`.
+3. `asago-skill doctor --subject <s> [--mode demo] [--workspace DIR] [--check-ports] [--profile NAME --profiles-file FILE --approved-profiles FILE]`. Pass the profile so doctor checks that the approved-profiles file really lists it. Exit `0` go on; `2` ask the user for what it names; `3` stop and fix the blockers it lists.
+4. Ask which model profile to use and where the profiles file is. Pass `--profile NAME --profiles-file FILE` to `init-*`: it sets the analyse, generate and author profiles and the Garak model id from one name. If a profile is named without a profiles file, `init-*` exits `2` before creating anything.
+   Demo: ask domain (`miniinstalments`, `ministays`, `miniclinic`), variant (`unsafe` shows detections, `safe` is the control), maturity (`design` default, `pitch` shortest, `production` fullest). Run `asago-skill init-demo ...`.
    Custom: collect inputs per [references/intake.md](references/intake.md), then `asago-skill init-custom ...`. For a live MCP server without contract files run `asago-skill scaffold-mcp`, and have the user review every TODO before going on.
 5. Show the user the run directory and commands from the JSON summary, then get approval to start.
 6. `proposed`: two commands, `--from map --to generate`, then `--from report --to report`. No Docker, no Garak. `built`: bring up the stack with the printed command (compose where Docker exists, the host stack otherwise), confirm with `doctor --check-ports`, then run `asago-orch run`.
-7. Read `asago-orch summary RUN` and the report. Summarise the funnel with real numbers, keeping the states in rule 4 apart. Give the report path and the confidentiality warning.
+7. A live run is slow: `map` takes about 10-15 minutes and `analyse` another 10-15. `asago-orch` prints only when a stage finishes, so a silent terminal is normal; look for new files in the run directory instead. Run it in the background and tell the user. Stop any host-stack servers you started when the run ends.
+8. Read `asago-orch summary RUN` and the report. Summarise the funnel with real numbers, keeping the states in rule 4 apart. Give the report path and the confidentiality warning.
 
 Exit codes and flags: [references/cli.md](references/cli.md). Setup and pins: [references/setup.md](references/setup.md).
