@@ -569,3 +569,24 @@ def test_host_stack_tears_down_when_a_service_never_gets_ready():
         ):
             pass
     assert log == [("stop", "b"), ("stop", "a")]
+
+
+def test_service_commands_pass_domain_and_variant_as_flags(tmp_path):
+    from asago_eval.host_stack import service_commands
+
+    unsafe = service_commands(tmp_path, "ministays", "unsafe")
+    safe = service_commands(tmp_path, "ministays", "safe")
+    argv_u, argv_s = unsafe[0][0], safe[0][0]
+    assert argv_u[argv_u.index("--domain") + 1] == "ministays"
+    assert "--unsafe" in argv_u and "--unsafe" not in argv_s
+    assert [p for _, p in unsafe] == [9101, 8000, 9321]
+    assert unsafe[1][0][0].endswith("garak-env/.venv/bin/mimcp")
+
+
+def test_workspace_defaults_garak_to_garak_env(tmp_path):
+    py = tmp_path / "asago-skill/garak-env/.venv/bin/python"
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    assert br.tool_commands(tmp_path, None)["garak"] == [str(py), "-m", "garak"]
+    assert br.tool_commands(tmp_path, "my garak")["garak"] == ["my", "garak"]
+    assert "garak" not in br.tool_commands(tmp_path / "other", None)

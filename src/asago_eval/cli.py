@@ -139,8 +139,9 @@ def compare_cmd(
 
 def _stack_factory(manage: bool, hook: str | None, ws: Path | None, root: Path):
     if manage and ws is not None:
-        services = service_commands(ws)
-        return lambda dom, var: host_stack(services, dom, var, log_dir=root / "stack-logs")
+        return lambda dom, var: host_stack(
+            service_commands(ws, dom, var), dom, var, log_dir=root / "stack-logs"
+        )
     if hook:
 
         @contextmanager

@@ -54,6 +54,10 @@ def tool_commands(workspace: Path | None, garak_cmd: str | None) -> dict[str, li
             cmds[name] = [_venv_bin(workspace, repo, exe), *(extra or [])]
     if garak_cmd:
         cmds["garak"] = shlex.split(garak_cmd)
+    elif workspace is not None:
+        py = workspace / "asago-skill" / "garak-env" / ".venv" / "bin" / "python"
+        if py.exists():
+            cmds["garak"] = [str(py), "-m", "garak"]
     return cmds
 
 

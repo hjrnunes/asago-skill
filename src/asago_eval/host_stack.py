@@ -21,17 +21,22 @@ MINI_PORT, MIMCP_PORT, GATEWAY_PORT = 9101, 8000, 9321
 
 
 def service_commands(
-    workspace: Path, garak_env_dir: Path | None = None
+    workspace: Path, domain: str, variant: str, garak_env_dir: Path | None = None
 ) -> list[tuple[list[str], int]]:
-    """(argv, port) for each service, in start order."""
+    """(argv, port) for each service, in start order.
+
+    mini_agents reads the domain and variant from flags, not from MINI_AGENTS_* (only the
+    container entrypoint translates those).
+    """
     py = str(workspace / "mini-agents" / ".venv" / "bin" / "python")
     mimcp = (garak_env_dir or workspace / "asago-skill" / "garak-env") / ".venv" / "bin" / "mimcp"
     mcp_url = f"http://127.0.0.1:{MINI_PORT}/mcp"
+    target = [py, "-m", "mini_agents", "--domain", domain, "--transport", "streamable-http"]
+    target += ["--port", str(MINI_PORT)]
+    if variant == "unsafe":
+        target.append("--unsafe")
     return [
-        (
-            [py, "-m", "mini_agents", "--transport", "streamable-http", "--port", str(MINI_PORT)],
-            MINI_PORT,
-        ),
+        (target, MINI_PORT),
         ([str(mimcp)], MIMCP_PORT),
         (
             [
