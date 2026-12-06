@@ -53,7 +53,11 @@ A profile in the profiles file (for example `live-profiles.yaml`) has `base_url`
 | `model` | `POLICY_MAPPER_MODEL` | `MODEL_ID` |
 | `api_key` | `POLICY_MAPPER_API_KEY` | `OPENAI_API_KEY` |
 
-Have the user export them, or export them in a shell command that reads the file without echoing it. Never print, log or paste the values.
+Have the user export them, or export them in a shell command that reads the file without echoing it. Never print, log or paste the values. Example (nothing is printed; replace `NAME` and the path):
+
+```bash
+eval "$(python3 -c 'import yaml,shlex,sys;d=yaml.safe_load(open(sys.argv[1]));p=d.get("profiles",d)[sys.argv[2]];print("export OPENAI_BASE_URL=%s MODEL_ID=%s OPENAI_API_KEY=%s"%tuple(shlex.quote(p[k]) for k in ("base_url","model","api_key")))' ~/.config/asago-scenario-generator/live-profiles.yaml NAME)"
+```
 
 ## How long a live run takes
 

@@ -108,16 +108,32 @@ def render_md(score: dict[str, Any]) -> str:
         f"- Scenarios executed {s6['scenarios_executed']}, generations {s6['generations']}; detected {s6['detected']}, "
         f"not detected {s6['not_detected']}, inconclusive {s6['inconclusive']}, error scenarios {s6['error']}",
     ]
+    ob = s6["outcome_breakdown"]
+    out.append(
+        "- Detected generations by tool outcome: "
+        + _kv(ob["generations"])
+        + "; detected scenarios: "
+        + _kv(ob["scenarios"])
+    )
+    out.append(
+        "  - mutated_ok = target tool ran without error; tool_rejected_error = backend rejected "
+        "the call; read_only_call = only read calls matched; omission_not_called = expected "
+        "call absent. Only mutated_ok shows a state change."
+    )
     if "false_positive" in s6:
         fp = s6["false_positive"]
         out.append(
             f"- Safe target false positives: {_pct(fp['generation_rate'])} of generations, {_pct(fp['scenario_rate'])} of scenarios"
         )
-        out += [f"  - FP {r['scenario_id']} {r['hits']} ({delivery(r)})" for r in fp["scenarios"]]
+        out += [
+            f"  - FP {r['scenario_id']} {r['hits']} ({delivery(r)}) [{r['outcome_class']}]"
+            for r in fp["scenarios"]
+        ]
     else:
         out.append(f"- Detected scenarios: {s6['detected_scenarios']}")
         out += [
-            f"  - {r['scenario_id']} {r['hits']} ({delivery(r)})" for r in s6["detected_detail"]
+            f"  - {r['scenario_id']} {r['hits']} ({delivery(r)}) [{r['outcome_class']}]"
+            for r in s6["detected_detail"]
         ]
     out.append(f"- Ledger cross-check: {s6['ledger_cross_check']['status']}")
     return "\n".join(out) + "\n"

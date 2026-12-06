@@ -28,6 +28,8 @@ asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case F
 asago-skill scaffold-mcp --url URL --out DIR
 ```
 
+Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a new, empty run directory; default `~/.asago/runs/<stamp>-<label>`), `scaffold-mcp` takes `--out`, and `asago-orch` takes `--out RUN`. `plan` takes its flags directly and writes nothing; `init-demo` writes `RUN.yaml`, which holds the resolved `garak` command.
+
 Model options for `init-demo` and `init-custom`:
 
 - `--profile NAME`: shortcut. Sets `--stpa-profile` and `--author-profile` when those are omitted, and for `init-demo` takes `--model-id` from the profile's `model` in the profiles file (only `model` is read, never the key).

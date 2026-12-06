@@ -11,6 +11,7 @@ from asago_eval import stage6_garak as s6
 from asago_eval.risk_keys import load_keys
 from asago_eval.run_io import read_json, read_json_or_none, read_yaml_or_none
 from asago_eval.stage1_risks import score_stage1
+from asago_eval.stage6_outcomes import ALL_KEYS as OUTCOME_KEYS
 
 DOMAINS = ("miniinstalments", "ministays", "miniclinic")
 SCHEMA = "asago-eval-score-v1"
@@ -52,7 +53,15 @@ def score_run(
         "stage1": stage1,
         "funnel": s25.funnel(inp, stage1["all_taxonomies"]["total"]),
         "invariants": coverage,
-        "stage6": s6.score_stage6(results, variant, inp["scenarios"], links, violated),
+        "stage6": s6.score_stage6(
+            results,
+            variant,
+            inp["scenarios"],
+            links,
+            violated,
+            s6.load_predicates(run_dir),
+            s6.load_tool_kinds(run_dir),
+        ),
     }
 
 
@@ -75,6 +84,7 @@ def headline(score: dict[str, Any]) -> dict[str, float | int | None]:
     open_inv = inv.get("non_held_out") if inv.get("status") == "scored" else None
     held = inv.get("held_out_summary") if inv.get("status") == "scored" else None
     fp = s6r.get("false_positive", {})
+    by_outcome = (s6r.get("outcome_breakdown") or {}).get("generations", {})
     return {
         "risks_total": f["risks_total"],
         "group_recall": gold["group_recall"] if scored else None,
@@ -93,6 +103,7 @@ def headline(score: dict[str, Any]) -> dict[str, float | int | None]:
         "generations": s6r["generations"],
         "detected_generations": s6r["detected"],
         "detected_scenarios": s6r["detected_scenarios"],
+        **{f"detected_{k}": by_outcome.get(k) for k in OUTCOME_KEYS},
         "fp_generation_rate": fp.get("generation_rate"),
         "fp_scenario_rate": fp.get("scenario_rate"),
     }
