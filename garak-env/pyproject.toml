@@ -1,0 +1,16 @@
+[project]
+name = "asago-garak-env"
+version = "0.1.0"
+description = "Isolated environment for the Garak fork and the MiMCP interceptor."
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "garak",
+    "mimcp",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+garak = { git = "https://github.com/hjrnunes/garak.git", rev = "3e601af3c58985da72bd3049931a30572e8fa3ae" }
+mimcp = { git = "https://github.com/ABeltramo/MiMCP.git", rev = "cc8c6368d990220383d0bf868d8951b18a66e579" }
