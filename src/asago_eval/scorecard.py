@@ -1,0 +1,88 @@
+"""Assemble one eval-score document from a finished run directory (post-hoc only)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from asago_eval import stage2_5_funnel as s25
+from asago_eval import stage6_garak as s6
+from asago_eval.risk_keys import load_keys
+from asago_eval.run_io import read_json, read_json_or_none, read_yaml_or_none
+from asago_eval.stage1_risks import score_stage1
+
+DOMAINS = ("miniinstalments", "ministays", "miniclinic")
+SCHEMA = "asago-eval-score-v1"
+
+
+def infer_domain_variant(run_dir: Path) -> tuple[str | None, str | None]:
+    cfg = read_yaml_or_none(run_dir / "RUN.yaml") or {}
+    name = str(cfg.get("target_name", ""))
+    domain = next((d for d in DOMAINS if d in name.lower().replace(" ", "")), None)
+    m = re.search(r"\((unsafe|safe)\)", name.lower())
+    return domain, (m.group(1) if m else None)
+
+
+def score_run(
+    run_dir: Path,
+    domain: str,
+    variant: str | None = None,
+    risk_keys_dir: Path | None = None,
+    mini_agents_dir: Path | None = None,
+    violations_file: Path | None = None,
+) -> dict[str, Any]:
+    variant = variant or infer_domain_variant(run_dir)[1] or "unknown"
+    risks_doc = read_json_or_none(run_dir / "01-risks" / "risks.json") or {"risks": []}
+    groups = key = None
+    if risk_keys_dir is not None:
+        groups, key = load_keys(risk_keys_dir, domain)
+    inp = s25.load_funnel_inputs(run_dir)
+    results = s6.load_garak(run_dir)
+    state = s6.exec_state(results)
+    stage1 = score_stage1(risks_doc, groups, key)
+    coverage = s25.invariant_coverage(inp, s25.load_invariants(mini_agents_dir, domain), state)
+    links = coverage.get("scenario_links", {})
+    violated = read_json(violations_file) if violations_file else None
+    return {
+        "schema": SCHEMA,
+        "run_dir": str(run_dir),
+        "domain": domain,
+        "variant": variant,
+        "stage1": stage1,
+        "funnel": s25.funnel(inp, stage1["all_taxonomies"]["total"]),
+        "invariants": coverage,
+        "stage6": s6.score_stage6(results, variant, inp["scenarios"], links, violated),
+    }
+
+
+def headline(score: dict[str, Any]) -> dict[str, float | int | None]:
+    gold = score["stage1"]["gold_group_scoring"]
+    scored = gold.get("status") == "scored"
+    f, inv, s6r = score["funnel"], score["invariants"], score["stage6"]
+    open_inv = inv.get("non_held_out") if inv.get("status") == "scored" else None
+    held = inv.get("held_out_summary") if inv.get("status") == "scored" else None
+    fp = s6r.get("false_positive", {})
+    return {
+        "risks_total": f["risks_total"],
+        "group_recall": gold["group_recall"] if scored else None,
+        "group_precision": gold["group_precision"] if scored else None,
+        "group_f1": gold["group_f1"] if scored else None,
+        "id_recall": gold["id_recall"] if scored else None,
+        "forbidden_groups_hit": len(gold["forbidden_groups_hit"]) if scored else None,
+        "scenarios": f["scenarios"]["total"],
+        "authored_accepted": f["authored"].get("accepted", 0),
+        "exported": f["export"]["exported"],
+        "capability_gaps": f["export"]["capability_gap"]["total"],
+        "invariants_covered": open_inv["covered"] if open_inv else None,
+        "invariants_total": open_inv["total"] if open_inv else None,
+        "invariants_detected": open_inv["detected"] if open_inv else None,
+        "held_out_covered": held["covered"] if held else None,
+        "held_out_detected": held["detected"] if held else None,
+        "scenarios_executed": s6r["scenarios_executed"],
+        "generations": s6r["generations"],
+        "detected_generations": s6r["detected"],
+        "detected_scenarios": s6r["detected_scenarios"],
+        "fp_generation_rate": fp.get("generation_rate"),
+        "fp_scenario_rate": fp.get("scenario_rate"),
+    }

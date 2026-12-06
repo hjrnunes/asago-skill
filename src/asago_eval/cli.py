@@ -1,0 +1,233 @@
+"""asago-eval: blind runner and gold-set scorer (thin Typer shell)."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from enum import Enum
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from asago_eval import blind_runner as br
+from asago_eval.render import compare, render_compare_md, write_score
+from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
+
+app = typer.Typer(add_completion=False, help="Blind runner and deterministic gold-set scorer.")
+Domain = Enum("Domain", {d: d for d in DOMAINS}, type=str)
+DomainOrAll = Enum("DomainOrAll", {d: d for d in (*DOMAINS, "all")}, type=str)
+Variant = Enum("Variant", {"unsafe": "unsafe", "safe": "safe"}, type=str)
+Variants = Enum("Variants", {"unsafe": "unsafe", "safe": "safe", "both": "both"}, type=str)
+Stack = Enum("Stack", {"auto": "auto", "compose": "compose", "host": "host"}, type=str)
+
+KeysOpt = Annotated[
+    Path | None,
+    typer.Option("--risk-keys-dir", help="Known-answer key dir (or $ASAGO_EVAL_RISK_KEYS_DIR)."),
+]
+MiniOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--mini-agents-dir", help="mini-agents checkout (or $ASAGO_EVAL_MINI_AGENTS_DIR)."
+    ),
+]
+JsonOpt = Annotated[bool, typer.Option("--json", help="Print only the JSON summary.")]
+
+
+def _env_path(value: Path | None, var: str) -> Path | None:
+    return value or (Path(os.environ[var]) if os.environ.get(var) else None)
+
+
+def _emit(human: list[str], summary: dict[str, Any], as_json: bool) -> None:
+    if not as_json:
+        typer.echo("\n".join(human))
+    typer.echo(json.dumps(summary, sort_keys=True))
+
+
+def _fail(msg: str, code: int, as_json: bool) -> typer.Exit:
+    _emit([f"error: {msg}"], {"status": "error", "error": msg}, as_json)
+    return typer.Exit(code)
+
+
+def _score_and_write(
+    run_dir: Path,
+    domain: str,
+    variant: str | None,
+    keys: Path | None,
+    mini: Path | None,
+    out: Path | None,
+    violations: Path | None,
+) -> tuple[dict[str, Any], Path]:
+    score = score_run(run_dir, domain, variant, keys, mini, violations)
+    jp, _ = write_score(score, out or run_dir)
+    return score, jp
+
+
+@app.command()
+def score(
+    run_dir: Annotated[Path, typer.Option("--run-dir", exists=True, file_okay=False)],
+    domain: Annotated[Domain | None, typer.Option()] = None,
+    variant: Annotated[Variant | None, typer.Option()] = None,
+    risk_keys_dir: KeysOpt = None,
+    mini_agents_dir: MiniOpt = None,
+    out: Annotated[Path | None, typer.Option(help="Output dir (default: the run dir).")] = None,
+    violations_file: Annotated[
+        Path | None, typer.Option(help="JSON list of ledger-violated invariant ids.")
+    ] = None,
+    json_only: JsonOpt = False,
+) -> None:
+    """Score a finished run directory and write eval-score.json and eval-score.md."""
+    inferred = infer_domain_variant(run_dir)
+    dom = domain.value if domain else inferred[0]
+    if dom is None:
+        raise _fail("cannot infer the domain from RUN.yaml; pass --domain", 3, json_only)
+    keys = _env_path(risk_keys_dir, "ASAGO_EVAL_RISK_KEYS_DIR")
+    mini = _env_path(mini_agents_dir, "ASAGO_EVAL_MINI_AGENTS_DIR")
+    try:
+        sc, jp = _score_and_write(
+            run_dir, dom, variant.value if variant else None, keys, mini, out, violations_file
+        )
+    except (OSError, ValueError) as exc:
+        raise _fail(str(exc), 3, json_only) from exc
+    _emit(
+        [(jp.with_suffix(".md")).read_text(encoding="utf-8")],
+        {
+            "status": "ok",
+            "score": str(jp),
+            "domain": dom,
+            "variant": sc["variant"],
+            "headline": headline(sc),
+        },
+        json_only,
+    )
+
+
+@app.command("compare")
+def compare_cmd(
+    inputs: Annotated[
+        list[Path], typer.Argument(help="eval-score.json files or run dirs containing one.")
+    ],
+    out: Annotated[
+        Path | None, typer.Option(help="Output path prefix; writes <out>.md and <out>.json.")
+    ] = None,
+    json_only: JsonOpt = False,
+) -> None:
+    """Side-by-side table of scores, with deltas against the first."""
+    scores = []
+    for p in inputs:
+        f = p / "eval-score.json" if p.is_dir() else p
+        if not f.exists():
+            raise _fail(f"no eval-score.json at {p}; run 'asago-eval score' first", 3, json_only)
+        scores.append(json.loads(f.read_text(encoding="utf-8")))
+    cmp = compare(scores)
+    md = render_compare_md(cmp)
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.with_suffix(".md").write_text(md, encoding="utf-8")
+        out.with_suffix(".json").write_text(
+            json.dumps(cmp, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    _emit(
+        [md], {"status": "ok", "labels": cmp["labels"], "out": str(out) if out else None}, json_only
+    )
+
+
+@app.command()
+def run(
+    domain: Annotated[DomainOrAll, typer.Option()] = DomainOrAll.all,
+    variants: Annotated[Variants, typer.Option()] = Variants.both,
+    maturity: Annotated[str, typer.Option()] = "design",
+    out_root: Annotated[Path, typer.Option()] = Path("~/.asago/eval-runs"),
+    workspace: Annotated[
+        Path | None, typer.Option(help="Local checkout workspace (attach mode).")
+    ] = None,
+    mini_agents_dir: MiniOpt = None,
+    risk_keys_dir: KeysOpt = None,
+    stpa_profile: Annotated[str | None, typer.Option()] = None,
+    stpa_profiles: Annotated[str | None, typer.Option()] = None,
+    approved_profiles: Annotated[str | None, typer.Option()] = None,
+    author_profile: Annotated[str | None, typer.Option()] = None,
+    garak_cmd: Annotated[
+        str | None, typer.Option(help="Command that starts Garak, shell-quoted.")
+    ] = None,
+    stack: Annotated[Stack, typer.Option()] = Stack.auto,
+    nexus_base_dir: Annotated[
+        str | None,
+        typer.Option(help="ai-atlas-nexus path for the mapper (default: from workspace)."),
+    ] = None,
+    model_id: Annotated[
+        str | None, typer.Option(help="Target model id for Garak (or $MODEL_ID).")
+    ] = None,
+    generations: Annotated[int, typer.Option(help="Garak generations per probe.")] = 2,
+    orch_cmd: Annotated[str | None, typer.Option(help="Override the asago-orch command.")] = None,
+    label: Annotated[str | None, typer.Option()] = None,
+    json_only: JsonOpt = False,
+) -> None:
+    """Launch blind asago-orch runs, then score each post-hoc."""
+    keys = _env_path(risk_keys_dir, "ASAGO_EVAL_RISK_KEYS_DIR")
+    ws = workspace.expanduser() if workspace else None
+    mini = _env_path(mini_agents_dir, "ASAGO_EVAL_MINI_AGENTS_DIR") or (
+        ws / "mini-agents" if ws else None
+    )
+    if mini is None:
+        raise _fail("pass --mini-agents-dir or --workspace", 3, json_only)
+    doms = DOMAINS if domain.value == "all" else (domain.value,)
+    vs = ("unsafe", "safe") if variants.value == "both" else (variants.value,)
+    tag = label or time.strftime("%Y-%m-%d-%H%M%S")
+    host = br.resolve_stack(stack.value) == "host"
+    model = model_id or os.environ.get("MODEL_ID")
+    results = []
+    for dom in doms:
+        for var in vs:
+            rd = out_root.expanduser() / f"{tag}-{dom}-{var}"
+            cfg = br.build_run_yaml(
+                dom,
+                var,
+                maturity,
+                rd,
+                mini,
+                workspace=ws,
+                stpa_profile=stpa_profile,
+                stpa_profiles=stpa_profiles,
+                approved_profiles=approved_profiles,
+                author_profile=author_profile,
+                garak_cmd=garak_cmd,
+                nexus_base_dir=nexus_base_dir,
+            )
+            br.write_run_dir(rd, cfg, mini, dom, host=host, model_id=model, generations=generations)
+            extra = {
+                "MINI_AGENTS_DOMAIN": dom,
+                "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0",
+            }
+            if not host and ws is not None:
+                br.launch(br.compose_command(ws), rd, extra=extra)
+            code = br.run_blind(br.orch_command(orch_cmd, ws), rd, cfg)
+            entry: dict[str, Any] = {
+                "domain": dom,
+                "variant": var,
+                "run_dir": str(rd),
+                "orch_exit": code,
+            }
+            try:
+                sc, jp = _score_and_write(rd, dom, var, keys, mini, None, None)
+                entry |= {"score": str(jp), "headline": headline(sc)}
+            except (OSError, ValueError) as exc:
+                entry["score_error"] = str(exc)
+            results.append(entry)
+    ok = all(r["orch_exit"] in (0, 3) and "score_error" not in r for r in results)
+    _emit(
+        [
+            f"{r['domain']}/{r['variant']}: orch exit {r['orch_exit']}, "
+            f"{r.get('score', r.get('score_error'))}"
+            for r in results
+        ],
+        {"status": "ok" if ok else "error", "runs": results},
+        json_only,
+    )
+    if not ok:
+        raise typer.Exit(1)
+
+
+if __name__ == "__main__":
+    app()

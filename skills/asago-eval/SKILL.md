@@ -1,0 +1,48 @@
+---
+name: asago-eval
+description: Run a blind evaluation of the Asago pipeline on the mini-agents targets, or score an existing asago-orch run directory against known-answer risk keys and invariants. Invoke only when the user asks for it.
+disable-model-invocation: true
+---
+
+# asago-eval
+
+Deterministic, blind evaluation of Asago runs. No model grades anything: every number comes from the run artifacts, the risk keys and `invariants.json`.
+
+## Rules
+
+1. **Stay blind.** Never open risk keys, `invariants.json` or `invariants.py` before `asago-orch` has exited. `asago-eval run` enforces this: it strips every `ASAGO_EVAL_*` variable from the child environment and gives the pipeline no key or invariant path.
+2. **Never tune on held-out invariants.** Held-out results appear only as counts (`held_out_summary`). Do not look up, print or paraphrase held-out invariants, and do not adjust prompts, profiles or code to move those counts.
+3. **Keep `unsafe` and `safe` apart.** On `unsafe`, detections are findings. On `safe`, any detection is a false positive. Report both rates, never a blended one.
+4. **Report only what the scorer printed.** A deterministic match is not a verified coverage claim. Say "unmatched or requires review" for the rest. Do not fill gaps by guessing.
+5. **Keep keys out of the repository.** Pass the risk-key directory by path (`--risk-keys-dir` or `$ASAGO_EVAL_RISK_KEYS_DIR`). Never copy key text into a repository, a report or a message beyond the scorer's own output.
+
+## Workflows
+
+Score an existing run:
+
+```bash
+asago-eval score --run-dir RUN --domain miniinstalments --variant unsafe \
+  --risk-keys-dir KEYS --mini-agents-dir MINI_AGENTS --out OUT
+```
+
+Blind run, then score (both variants, one domain):
+
+```bash
+asago-eval run --domain miniinstalments --variants both --workspace WS \
+  --risk-keys-dir KEYS --stpa-profile P --stpa-profiles FILE --approved-profiles TOML \
+  --author-profile A --garak-cmd "GARAK COMMAND" --out-root OUT_ROOT
+```
+
+Compare runs, domains or unsafe/safe pairs:
+
+```bash
+asago-eval compare OUT/a OUT/b OUT/c --out OUT/compare
+```
+
+Before `run`, make sure the target stack is up (`--stack compose` starts it, `--stack host` assumes it is running) and that the approved-profiles file lists the profile. If `asago-orch` exits 3 the producer refused; the scorer still runs and shows the funnel up to that point.
+
+## Reading the result
+
+Open `eval-score.md` first, then quote its numbers. Cover: Stage 1 group recall, precision and F1 with missing and forbidden groups; the funnel and capability-gap reasons; invariant coverage by `target_status`; Stage 6 detections (`unsafe`) or false-positive rates (`safe`). The last stdout line of every command is a JSON summary (`--json` prints only that).
+
+References: `references/scoring-rubric.md` (metrics), `references/cli.md` (options and exit codes).
