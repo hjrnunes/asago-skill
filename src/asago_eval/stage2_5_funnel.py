@@ -175,13 +175,27 @@ def scenario_stage(scn_id: str, inp: dict[str, Any], exec_state: dict[str, dict[
 
 
 def _bucket(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Counts only. `exact_*` needs a rule-id or clause match; `tool_upper_bound_*` counts any
+    match including tool-name-only ones, so it bounds coverage from above and proves nothing."""
     covered = [i for i in items if i["stage"] is not None]
+    exact = [i for i in items if i["exact_stage"] is not None]
     return {
         "total": len(items),
+        "exact_covered": len(exact),
+        "exact_detected": sum(i["exact_stage"] == "detected" for i in exact),
+        "tool_upper_bound_covered": len(covered),
+        "tool_upper_bound_detected": sum(i["stage"] == "detected" for i in covered),
         "covered": len(covered),
-        "by_stage": {s: sum(i["stage"] == s for i in covered) for s in STAGES},
         "detected": sum(i["stage"] == "detected" for i in covered),
+        "by_stage": {s: sum(i["stage"] == s for i in covered) for s in STAGES},
     }
+
+
+def _basis(bases: set[str]) -> str | None:
+    for b in ("rule_id", "clause"):
+        if b in bases:
+            return b
+    return "tool_upper_bound" if bases else None
 
 
 def invariant_coverage(
@@ -199,12 +213,16 @@ def invariant_coverage(
                     (scn_id, bases, STAGES.index(scenario_stage(scn_id, inp, exec_state)))
                 )
         best = max(matches, key=lambda m: m[2], default=None)
+        strong = [m for m in matches if {"rule_id", "clause"} & set(m[1])]
+        best_exact = max(strong, key=lambda m: m[2], default=None)
         rows.append(
             {
                 "id": inv["id"],
                 "target_status": inv.get("target_status", "unknown"),
                 "held_out": bool(inv.get("held_out")),
                 "stage": STAGES[best[2]] if best else None,
+                "exact_stage": STAGES[best_exact[2]] if best_exact else None,
+                "match_basis": _basis({b for m in matches for b in m[1]}),
                 "scenarios": sorted(m[0] for m in matches),
                 "basis": sorted({b for m in matches for b in m[1]}),
             }
@@ -213,7 +231,8 @@ def invariant_coverage(
     statuses = sorted({r["target_status"] for r in open_rows})
     return {
         "status": "scored",
-        "linkage": "exact rule-id, clause-citation or tool-name match; no fuzzy matching",
+        "linkage": "exact rule-id or clause match (exact_*); tool-name-only matches are "
+        "tool_upper_bound_*, a coarse ceiling; no fuzzy matching",
         "invariants_total": len(rows),
         "non_held_out": {
             **_bucket(open_rows),
@@ -226,7 +245,18 @@ def invariant_coverage(
             any(b in ("rule_id", "clause") for b in r["basis"]) for r in open_rows
         ),
         "deterministic_match": [
-            {k: r[k] for k in ("id", "target_status", "stage", "basis", "scenarios")}
+            {
+                k: r[k]
+                for k in (
+                    "id",
+                    "target_status",
+                    "stage",
+                    "exact_stage",
+                    "match_basis",
+                    "basis",
+                    "scenarios",
+                )
+            }
             for r in open_rows
             if r["stage"]
         ],

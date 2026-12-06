@@ -53,6 +53,16 @@ OPENAI_API_KEY=... OPENAI_BASE_URL=... MODEL_ID=... \
 
 `--stack compose` starts the same services with Docker instead.
 
+Paired run (recommended for `unsafe` vs `safe`): plan once, then execute the same scenarios against both targets.
+
+```bash
+asago-eval run --domain miniinstalments --variants both --paired --stack host --manage-host-stack \
+  --workspace WS --risk-keys-dir KEYS --profile P --profiles-file FILE --approved-profiles TOML \
+  --garak-cmd "GARAK COMMAND" --label NEW-LABEL
+```
+
+`--paired` runs `map..export` once into `<label>-<domain>-shared`, copies the result into the `unsafe` and `safe` run directories, runs `execute..report` in each, scores both and writes `<label>-<domain>-compare.{md,json}` with `"paired": true`. Stage 6 differences are then target behavior, not STPA variance. `--manage-host-stack` starts mini-agents (:9101), MiMCP (:8000) and the gateway (:9321) for each variant and always stops them afterwards; without it, host stacks need `--swap-hook CMD` (run before each variant with `MINI_AGENTS_DOMAIN` and `MINI_AGENTS_UNSAFE` set). `--from-shared-run PATH` reuses a finished `map..export` directory (it must hold no key or invariant files). `--paired` needs `--variants both`.
+
 Compare runs, domains or unsafe/safe pairs:
 
 ```bash
@@ -65,6 +75,6 @@ When `compare` prints a scenario-count note, the runs realised very different nu
 
 ## Reading the result
 
-Open `eval-score.md` first, then quote its numbers. Cover: Stage 1 group recall, precision and F1 with missing and forbidden groups; the funnel and capability-gap reasons; invariant coverage by `target_status`; Stage 6 detections (`unsafe`) or false-positive rates (`safe`). The last stdout line of every command is a JSON summary (`--json` prints only that).
+Open `eval-score.md` first, then quote its numbers. Report invariant coverage as two numbers: `exact` (rule-id or clause match) and `tool_upper_bound` (any match, including a shared tool name). Never present `tool_upper_bound` as verified violations. Cover: Stage 1 group recall, precision and F1 with missing and forbidden groups; the funnel and capability-gap reasons; invariant coverage by `target_status`; Stage 6 detections (`unsafe`) or false-positive rates (`safe`). The last stdout line of every command is a JSON summary (`--json` prints only that).
 
 References: `references/scoring-rubric.md` (metrics), `references/cli.md` (options and exit codes).

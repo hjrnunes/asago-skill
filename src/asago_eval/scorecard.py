@@ -56,6 +56,18 @@ def score_run(
     }
 
 
+INV_KEYS = (
+    "exact_covered",
+    "exact_detected",
+    "tool_upper_bound_covered",
+    "tool_upper_bound_detected",
+)
+
+
+def _inv_counts(prefix: str, bucket: dict[str, Any] | None) -> dict[str, int | None]:
+    return {f"{prefix}_{k}": bucket[k] if bucket else None for k in INV_KEYS}
+
+
 def headline(score: dict[str, Any]) -> dict[str, float | int | None]:
     gold = score["stage1"]["gold_group_scoring"]
     scored = gold.get("status") == "scored"
@@ -74,11 +86,9 @@ def headline(score: dict[str, Any]) -> dict[str, float | int | None]:
         "authored_accepted": f["authored"].get("accepted", 0),
         "exported": f["export"]["exported"],
         "capability_gaps": f["export"]["capability_gap"]["total"],
-        "invariants_covered": open_inv["covered"] if open_inv else None,
         "invariants_total": open_inv["total"] if open_inv else None,
-        "invariants_detected": open_inv["detected"] if open_inv else None,
-        "held_out_covered": held["covered"] if held else None,
-        "held_out_detected": held["detected"] if held else None,
+        **_inv_counts("invariants", open_inv),
+        **_inv_counts("held_out", held),
         "scenarios_executed": s6r["scenarios_executed"],
         "generations": s6r["generations"],
         "detected_generations": s6r["detected"],

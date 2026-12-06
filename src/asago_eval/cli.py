@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import time
+from contextlib import contextmanager
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any
@@ -12,6 +14,8 @@ from typing import Annotated, Any
 import typer
 
 from asago_eval import blind_runner as br
+from asago_eval.host_stack import host_stack, service_commands
+from asago_eval.paired import run_paired
 from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
 
@@ -133,6 +137,69 @@ def compare_cmd(
     )
 
 
+def _stack_factory(manage: bool, hook: str | None, ws: Path | None, root: Path):
+    if manage and ws is not None:
+        services = service_commands(ws)
+        return lambda dom, var: host_stack(services, dom, var, log_dir=root / "stack-logs")
+    if hook:
+
+        @contextmanager
+        def swap(dom: str, var: str):
+            extra = {
+                "MINI_AGENTS_DOMAIN": dom,
+                "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0",
+            }
+            br.launch(shlex.split(hook), root, extra=extra)
+            yield
+
+        return swap
+    return None
+
+
+def _score_paired(
+    res: dict[str, Any], dom: str, keys: Path | None, mini: Path, root: Path, tag: str
+) -> list[dict[str, Any]]:
+    entries = []
+    scored: list[dict[str, Any]] = []
+    items = ([("shared", res["shared"])] if res["shared"] else []) + list(res["variants"].items())
+    for var, entry in items:
+        entry = {"domain": dom, "variant": var, "paired": True, **entry}
+        try:
+            sc, jp = _score_and_write(
+                Path(entry["run_dir"]),
+                dom,
+                None if var == "shared" else var,
+                keys,
+                mini,
+                None,
+                None,
+            )
+            entry |= {"score": str(jp), "headline": headline(sc)}
+            if var != "shared":
+                scored.append(sc)
+        except (OSError, ValueError) as exc:
+            entry["score_error"] = str(exc)
+        entries.append(entry)
+    if len(scored) == 2:
+        cmp = compare(scored, paired=True)
+        prefix = root / f"{tag}-{dom}-compare"
+        prefix.with_suffix(".md").write_text(render_compare_md(cmp), encoding="utf-8")
+        prefix.with_suffix(".json").write_text(
+            json.dumps(cmp, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        entries.append(
+            {
+                "domain": dom,
+                "variant": "compare",
+                "paired": True,
+                "orch_exit": 0,
+                "refused": False,
+                "compare": str(prefix.with_suffix(".md")),
+            }
+        )
+    return entries
+
+
 @app.command()
 def run(
     domain: Annotated[DomainOrAll, typer.Option()] = DomainOrAll.all,
@@ -171,6 +238,23 @@ def run(
     ] = None,
     generations: Annotated[int, typer.Option(help="Garak generations per probe.")] = 2,
     orch_cmd: Annotated[str | None, typer.Option(help="Override the asago-orch command.")] = None,
+    paired: Annotated[
+        bool,
+        typer.Option(
+            help="Plan once (map..export), execute unsafe and safe on the same scenarios."
+        ),
+    ] = False,
+    from_shared_run: Annotated[
+        Path | None, typer.Option(help="With --paired: reuse a finished map..export run directory.")
+    ] = None,
+    manage_host_stack: Annotated[
+        bool,
+        typer.Option(help="With --stack host: start and stop the target services per variant."),
+    ] = False,
+    swap_hook: Annotated[
+        str | None,
+        typer.Option(help="With --paired: command run before each variant (env: MINI_AGENTS_*)."),
+    ] = None,
     label: Annotated[str | None, typer.Option()] = None,
     json_only: JsonOpt = False,
 ) -> None:
@@ -187,8 +271,52 @@ def run(
     tag = label or time.strftime("%Y-%m-%d-%H%M%S")
     host = br.resolve_stack(stack.value) == "host"
     model = model_id or os.environ.get("MODEL_ID")
+    if (paired or from_shared_run) and not (paired and variants.value == "both"):
+        raise _fail(
+            "--paired and --from-shared-run need --paired with --variants both", 3, json_only
+        )
+    if paired and host and not (manage_host_stack or swap_hook):
+        raise _fail(
+            "--paired on a host stack needs --manage-host-stack or --swap-hook to switch variants",
+            3,
+            json_only,
+        )
+    if from_shared_run and len(doms) != 1:
+        raise _fail("--from-shared-run needs a single --domain", 3, json_only)
+    if manage_host_stack and ws is None:
+        raise _fail("--manage-host-stack needs --workspace", 3, json_only)
     results = []
     for dom in doms:
+        if paired:
+            cfg_args = {
+                "stpa_profile": stpa_profile,
+                "stpa_profiles": stpa_profiles,
+                "approved_profiles": approved_profiles,
+                "author_profile": author_profile or stpa_profile,
+                "garak_cmd": garak_cmd,
+                "nexus_base_dir": nexus_base_dir,
+            }
+            deployment = {"host": host, "model_id": model, "generations": generations}
+            factory = _stack_factory(manage_host_stack, swap_hook, ws, out_root.expanduser())
+            try:
+                res = run_paired(
+                    dom=dom,
+                    maturity=maturity,
+                    out_root=out_root.expanduser(),
+                    tag=tag,
+                    mini=mini,
+                    ws=ws,
+                    orch=br.orch_command(orch_cmd, ws),
+                    cfg_args=cfg_args,
+                    deployment=deployment,
+                    shared_run=from_shared_run,
+                    stack_factory=factory,
+                    compose=not host,
+                )
+            except (ValueError, RuntimeError) as exc:
+                raise _fail(str(exc), 3, json_only) from exc
+            results += _score_paired(res, dom, keys, mini, out_root.expanduser(), tag)
+            continue
         for var in vs:
             rd = out_root.expanduser() / f"{tag}-{dom}-{var}"
             cfg = br.build_run_yaml(

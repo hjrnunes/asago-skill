@@ -26,10 +26,11 @@ Without a key directory, bucket 2 reports `{"status": "skipped", "reason": "no r
   - `rule_id`: one of the invariant's rule IDs appears in the scenario's governing rules, documented operations, failure call, condition, lineage or sourced facts;
   - `clause`: one of its cited policy clauses appears there verbatim;
   - `tool_name`: the scenario's failure-call or condition tool is a tool guarded by one of the invariant's rules (read from `rules.py`) or is named in its statement. This is the weakest basis and is coarse: many invariants share a tool.
+- **Exact vs ceiling.** `exact_covered` / `exact_detected` count invariants with a `rule_id` or `clause` match. `tool_upper_bound_covered` / `tool_upper_bound_detected` count every matched invariant, including those matched only by tool name, so they are a ceiling: one detected scenario on a tool lights up every invariant that shares it. Each matched invariant carries `match_basis` (`rule_id`, `clause` or `tool_upper_bound`) and `exact_stage`. `eval-score.md` and `compare.md` print both. `covered` and `detected` remain as aliases of the ceiling.
 - **Furthest stage** per invariant: `scenario` < `authored` (package accepted) < `exported` < `executed` (Garak exit 0) < `detected` (at least one failing generation).
 - Everything without an exact match is `unmatched_or_requires_review`. Nothing is inferred.
 - Results are stratified by `target_status` (`enforced`, `gap`, `pending_target`, `unmodeled`).
-- **Held-out** invariants are scored in `held_out_summary`: total, covered, by stage, detected. No IDs, statements or clauses are ever emitted.
+- **Held-out** invariants are scored in `held_out_summary`: total, exact and tool_upper_bound covered and detected, by stage. No IDs, statements or clauses are ever emitted.
 
 ## Stage 6: Garak (`06-garak-reports/<SCN>/`)
 

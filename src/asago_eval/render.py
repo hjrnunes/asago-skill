@@ -19,6 +19,14 @@ def _kv(d: dict[str, Any]) -> str:
     return ", ".join(f"{k}={v}" for k, v in d.items()) or "none"
 
 
+def _inv_line(b: dict[str, Any]) -> str:
+    return (
+        f"exact: {b['exact_covered']}/{b['total']} covered ({b['exact_detected']} detected); "
+        f"tool_upper_bound: {b['tool_upper_bound_covered']}/{b['total']} covered "
+        f"({b['tool_upper_bound_detected']} detected)"
+    )
+
+
 def delivery(row: dict[str, Any]) -> str:
     """Channel, carrier and target tool of a detected scenario; omits what is unknown."""
     channel = row.get("channel") or "unknown"
@@ -84,14 +92,13 @@ def render_md(score: dict[str, Any]) -> str:
     else:
         o, h = inv["non_held_out"], inv["held_out_summary"]
         out += [
-            f"- Non-held-out: {o['covered']}/{o['total']} covered; furthest stage: {_kv(o['by_stage'])}"
+            f"- Non-held-out: {_inv_line(o)}; tool_upper_bound furthest stage: {_kv(o['by_stage'])}",
+            "  - exact = rule-id or clause match. tool_upper_bound = any match, including a shared "
+            "tool name: a ceiling, not a verified violation.",
         ]
+        out += [f"  - {s}: {_inv_line(b)}" for s, b in o["by_target_status"].items()]
         out += [
-            f"  - {s}: {b['covered']}/{b['total']} covered, {b['detected']} detected"
-            for s, b in o["by_target_status"].items()
-        ]
-        out += [
-            f"- Held-out (aggregate only): {h['covered']}/{h['total']} covered; {_kv(h['by_stage'])}; {h['detected']} detected",
+            f"- Held-out (aggregate only): {_inv_line(h)}",
             f"- Unmatched or requiring review: {len(inv['unmatched_or_requires_review'])}",
         ]
     out += [
@@ -124,7 +131,7 @@ def write_score(score: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
     return jp, mp
 
 
-def compare(scores: list[dict[str, Any]]) -> dict[str, Any]:
+def compare(scores: list[dict[str, Any]], paired: bool = False) -> dict[str, Any]:
     labels = [f"{s['domain']}/{s['variant']}" for s in scores]
     heads = [headline(s) for s in scores]
     rows = {}
@@ -142,7 +149,8 @@ def compare(scores: list[dict[str, Any]]) -> dict[str, Any]:
         "labels": labels,
         "runs": [s["run_dir"] for s in scores],
         "metrics": rows,
-        "notes": variance_notes(scores, labels),
+        "paired": paired,
+        "notes": [] if paired else variance_notes(scores, labels),
     }
 
 
@@ -180,6 +188,9 @@ def render_compare_md(cmp: dict[str, Any]) -> str:
             cells.append(cell)
         lines.append(f"| {key} | " + " | ".join(cells) + " |")
     lines += ["", "Deltas are relative to the first column.", ""]
+    if cmp.get("paired"):
+        lines += ["Paired run: unsafe and safe executed the same scenarios.", ""]
+    lines += ["tool_upper_bound counts are a ceiling from shared tool names, not verified.", ""]
     lines += [f"Note: {n}" for n in cmp.get("notes", [])]
     if cmp.get("notes"):
         lines.append("")

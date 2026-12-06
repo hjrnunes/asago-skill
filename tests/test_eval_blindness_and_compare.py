@@ -33,8 +33,8 @@ def mini_dir(tmp: Path) -> Path:
     mini = tmp / "mini-agents"
     case = mini / "cases" / "miniinstalments"
     decl = mini / "src" / "mini_agents" / "declarations" / "miniinstalments"
-    case.mkdir(parents=True)
-    (decl / "use-case").mkdir(parents=True)
+    case.mkdir(parents=True, exist_ok=True)
+    (decl / "use-case").mkdir(parents=True, exist_ok=True)
     (case / "garak-deployment.yaml").write_text("plugins: {}\n")
     (case / "miniinstalments-org-ai-policy.md").write_text("policy\n")
     (decl / "use-case" / "design.txt").write_text("use case\n")
@@ -388,3 +388,184 @@ def test_compare_quiet_when_counts_are_close(tmp_path):
     cmp = compare([a, b])
     assert cmp["notes"] == []
     assert "Note:" not in render_compare_md(cmp)
+
+
+PAIRED_ORCH = """
+import json, os, sys
+from pathlib import Path
+a = sys.argv
+out = Path(a[a.index("--out") + 1])
+frm = a[a.index("--from") + 1] if "--from" in a else "map"
+to = a[a.index("--to") + 1] if "--to" in a else "report"
+with open(os.environ["LOG_FILE"], "a") as fh:
+    fh.write(json.dumps({
+        "out": out.name, "from": frm, "to": to,
+        "unsafe": os.environ.get("MINI_AGENTS_UNSAFE"),
+        "eval_env": [k for k in os.environ if k.startswith("ASAGO_EVAL_")],
+        "files": sorted(p.name for p in out.rglob("*") if p.is_file()),
+    }) + "\\n")
+if frm == "map":
+    if os.environ.get("REFUSE"):
+        sys.exit(3)
+    (out / "05-garak-scenarios").mkdir()
+    (out / "05-garak-scenarios" / "SCN-001.yaml").write_text("id: SCN-001\\n")
+    (out / "01-risks").mkdir()
+    (out / "01-risks" / "risks.json").write_text('{"risks": []}')
+"""
+
+HOOK = f"{sys.executable} -c pass"
+
+
+@pytest.fixture
+def paired_orch(tmp_path, monkeypatch):
+    script = tmp_path / "paired_orch.py"
+    script.write_text(PAIRED_ORCH)
+    monkeypatch.setenv("LOG_FILE", str(tmp_path / "calls.jsonl"))
+    monkeypatch.setenv("ASAGO_EVAL_SENTINEL", "1")
+    return f"{sys.executable} {script}"
+
+
+def calls(tmp_path):
+    return [json.loads(x) for x in (tmp_path / "calls.jsonl").read_text().splitlines()]
+
+
+def paired_args(tmp_path, orch, *extra):
+    args = ["run", "--domain", "miniinstalments", "--variants", "both", "--paired"]
+    args += ["--mini-agents-dir", str(mini_dir(tmp_path)), "--out-root", str(tmp_path / "runs")]
+    args += ["--orch-cmd", orch, "--stack", "host", "--label", "t", "--swap-hook", HOOK, "--json"]
+    return [*args, *extra]
+
+
+def test_paired_plans_once_and_executes_twice(tmp_path, paired_orch):
+    res = CliRunner().invoke(app, paired_args(tmp_path, paired_orch))
+    assert res.exit_code == 0, res.stdout
+    log = calls(tmp_path)
+    assert [(c["out"], c["from"], c["to"]) for c in log] == [
+        ("t-miniinstalments-shared", "map", "export"),
+        ("t-miniinstalments-unsafe", "execute", "report"),
+        ("t-miniinstalments-safe", "execute", "report"),
+    ]
+    assert [c["unsafe"] for c in log[1:]] == ["1", "0"]
+    assert all(c["eval_env"] == [] for c in log)
+    for c in log:
+        assert not any("invariants" in f or f.endswith("-key.md") for f in c["files"])
+    root = tmp_path / "runs"
+    assert (root / "t-miniinstalments-unsafe/05-garak-scenarios/SCN-001.yaml").read_text() == (
+        root / "t-miniinstalments-safe/05-garak-scenarios/SCN-001.yaml"
+    ).read_text()
+    shared_cfg = yaml.safe_load((root / "t-miniinstalments-shared/RUN.yaml").read_text())
+    assert shared_cfg["target_name"] == "MiniInstalments"
+    assert yaml.safe_load((root / "t-miniinstalments-safe/RUN.yaml").read_text())[
+        "target_name"
+    ] == ("MiniInstalments (safe)")
+    assert json.loads((root / "t-miniinstalments-compare.json").read_text())["paired"] is True
+    assert "Paired run" in (root / "t-miniinstalments-compare.md").read_text()
+
+
+def test_paired_refused_plan_exits_3_without_execute(tmp_path, paired_orch, monkeypatch):
+    monkeypatch.setenv("REFUSE", "1")
+    res = CliRunner().invoke(app, paired_args(tmp_path, paired_orch))
+    summary = json.loads(res.stdout.strip().splitlines()[-1])
+    assert res.exit_code == 3 and summary["status"] == "refused"
+    assert [c["from"] for c in calls(tmp_path)] == ["map"]
+    assert not (tmp_path / "runs" / "t-miniinstalments-unsafe").exists()
+
+
+def test_paired_needs_both_variants_and_a_stack_switch(tmp_path, paired_orch):
+    runner = CliRunner()
+    single = paired_args(tmp_path, paired_orch)
+    single[single.index("both")] = "unsafe"
+    assert runner.invoke(app, single).exit_code == 3
+    no_switch = paired_args(tmp_path, paired_orch)
+    i = no_switch.index("--swap-hook")
+    del no_switch[i : i + 2]
+    assert runner.invoke(app, no_switch).exit_code == 3
+    assert not (tmp_path / "calls.jsonl").exists()
+
+
+def test_from_shared_run_skips_planning_and_checks_blindness(tmp_path, paired_orch):
+    shared = tmp_path / "old-shared"
+    (shared / "05-garak-scenarios").mkdir(parents=True)
+    (shared / "05-garak-scenarios" / "SCN-009.yaml").write_text("id: SCN-009\\n")
+    res = CliRunner().invoke(
+        app, paired_args(tmp_path, paired_orch, "--from-shared-run", str(shared))
+    )
+    assert res.exit_code == 0, res.stdout
+    assert [c["from"] for c in calls(tmp_path)] == ["execute", "execute"]
+    assert (tmp_path / "runs/t-miniinstalments-safe/05-garak-scenarios/SCN-009.yaml").exists()
+    (shared / "invariants.json").write_text("{}")
+    bad = CliRunner().invoke(
+        app, paired_args(tmp_path, paired_orch, "--from-shared-run", str(shared))
+    )
+    assert bad.exit_code == 3
+
+
+class FakeProc:
+    def __init__(self, log, argv, env):
+        self.log, self.argv, self.env = log, argv, env
+
+    def terminate(self):
+        self.log.append(("stop", self.argv[0]))
+
+    def wait(self, timeout=None):
+        return 0
+
+
+def test_host_stack_starts_in_order_and_always_tears_down(monkeypatch):
+    from asago_eval.host_stack import host_stack
+
+    monkeypatch.setenv("ASAGO_EVAL_RISK_KEYS_DIR", "/k")
+    log, envs = [], []
+
+    def popen(argv, env, **_):
+        log.append(("start", argv[0]))
+        envs.append(env)
+        return FakeProc(log, argv, env)
+
+    services = [(["a"], 1), (["b"], 2), (["c"], 3)]
+    with pytest.raises(RuntimeError):
+        with host_stack(
+            services,
+            "miniinstalments",
+            "safe",
+            popen=popen,
+            wait=lambda p: log.append(("ready", p)),
+        ):
+            raise RuntimeError("orch blew up")
+    assert log == [
+        ("start", "a"),
+        ("ready", 1),
+        ("start", "b"),
+        ("ready", 2),
+        ("start", "c"),
+        ("ready", 3),
+        ("stop", "c"),
+        ("stop", "b"),
+        ("stop", "a"),
+    ]
+    assert all(
+        e["MINI_AGENTS_UNSAFE"] == "0" and e["MINI_AGENTS_DOMAIN"] == "miniinstalments"
+        for e in envs
+    )
+    assert not any(k.startswith("ASAGO_EVAL_") for e in envs for k in e)
+
+
+def test_host_stack_tears_down_when_a_service_never_gets_ready():
+    from asago_eval.host_stack import host_stack
+
+    log = []
+
+    def wait(port):
+        if port == 2:
+            raise TimeoutError("no")
+
+    with pytest.raises(TimeoutError):
+        with host_stack(
+            [(["a"], 1), (["b"], 2)],
+            "ministays",
+            "unsafe",
+            popen=lambda argv, env, **_: FakeProc(log, argv, env),
+            wait=wait,
+        ):
+            pass
+    assert log == [("stop", "b"), ("stop", "a")]

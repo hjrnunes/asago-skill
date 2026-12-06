@@ -69,7 +69,7 @@ def find_nexus_dir(workspace: Path | None) -> str | None:
 
 def build_run_yaml(
     domain: str,
-    variant: str,
+    variant: str | None,
     maturity: str,
     run_dir: Path,
     mini_agents_dir: Path,
@@ -92,7 +92,7 @@ def build_run_yaml(
         "target_profile": str(case / "target-profile.json"),
         "target_observations": str(case / "target-observations.json"),
         "runtime_contract": str(case / "runtime-contract.json"),
-        "target_name": f"{DOMAIN_LABELS[domain]} ({variant})",
+        "target_name": DOMAIN_LABELS[domain] + (f" ({variant})" if variant else ""),
         "garak": {"deployment": str(run_dir / "garak-deployment.yaml")},
     }
     customer = case / f"{domain}-customer-policy.md"
@@ -228,9 +228,12 @@ def run_blind(
     cfg: dict[str, Any],
     *,
     env: Mapping[str, str] | None = None,
+    stages: tuple[str, str] | None = None,
+    extra: Mapping[str, str] | None = None,
 ) -> int:
     if bad := blindness_violations(run_dir, cfg):
         raise RuntimeError(f"gold material present before run: {bad}")
-    return launch(
-        [*cmd, "run", "--config", str(run_dir / "RUN.yaml"), "--out", str(run_dir)], run_dir, env
-    )
+    argv = [*cmd, "run", "--config", str(run_dir / "RUN.yaml"), "--out", str(run_dir)]
+    if stages:
+        argv += ["--from", stages[0], "--to", stages[1]]
+    return launch(argv, run_dir, env, extra)

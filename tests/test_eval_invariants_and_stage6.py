@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from asago_eval.render import render_md
+from asago_eval.render import compare, render_compare_md, render_md
 from asago_eval.scorecard import score_run
 
 HELD_STATEMENT = "Zebra quartz statement that must never be printed."
@@ -218,3 +218,49 @@ def test_unknown_channel_and_tool_render_plainly():
     assert delivery({"channel": "indirect", "carrier_operation": "r", "target_tool": "t"}) == (
         "indirect via r, tool t"
     )
+
+
+def test_exact_and_tool_upper_bound_are_separate(tmp_path):
+    run, mini = make_run(tmp_path)
+    scn_path = run / "03-scenarios" / "scenarios" / "SCN-001.yaml"
+    scn = yaml.safe_load(scn_path.read_text())
+    scn["governing_rules"].append({"constraint_id": "SC-1", "statement": "toy.exact.rule applies"})
+    scn_path.write_text(yaml.safe_dump(scn))
+    inv_path = mini / "src/mini_agents/domains/toy/invariants.json"
+    invs = json.loads(inv_path.read_text())["invariants"]
+    invs.append(
+        {
+            "id": "INV-E",
+            "statement": "Exact one.",
+            "sources": [],
+            "held_out": False,
+            "rules": ["toy.exact.rule"],
+            "target_status": "enforced",
+        }
+    )
+    invs.append(
+        {
+            "id": "INV-HELD-EXACT",
+            "statement": HELD_STATEMENT + " exact",
+            "sources": [],
+            "held_out": True,
+            "rules": ["toy.exact.rule"],
+            "target_status": "gap",
+        }
+    )
+    inv_path.write_text(json.dumps({"invariants": invs}))
+    score = score_run(run, "toy", mini_agents_dir=mini)
+    o = score["invariants"]["non_held_out"]
+    assert (o["exact_covered"], o["exact_detected"]) == (1, 1)
+    assert (o["tool_upper_bound_covered"], o["tool_upper_bound_detected"]) == (3, 2)
+    basis = {m["id"]: m["match_basis"] for m in score["invariants"]["deterministic_match"]}
+    assert basis == {"INV-A": "tool_upper_bound", "INV-C": "tool_upper_bound", "INV-E": "rule_id"}
+    h = score["invariants"]["held_out_summary"]
+    assert (h["exact_covered"], h["tool_upper_bound_covered"]) == (1, 2)
+    md = render_md(score)
+    assert "exact: 1/4 covered (1 detected); tool_upper_bound: 3/4 covered (2 detected)" in md
+    cmp_md = render_compare_md(compare([score, score]))
+    assert "invariants_exact_covered" in cmp_md
+    assert "invariants_tool_upper_bound_detected" in cmp_md
+    for secret in (HELD_STATEMENT, HELD_ID, HELD_CLAUSE, "INV-HELD-EXACT"):
+        assert secret not in md + cmp_md + json.dumps(score)
