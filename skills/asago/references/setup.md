@@ -23,9 +23,9 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | asago-stpa | `c13fce5` |
 | asago-scenario-generator | `638958ed` |
 | asago-artifact-generator | `bc3d1836` |
-| asago-orch | `b8c8011f` |
+| asago-orch | `b1016f6a` |
 | asago-report-generator | `c65d3c3` |
-| mini-agents | `3adfe7a` |
+| mini-agents | `6cfb9ac` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `cd4ed261652` |
 | MiMCP (`garak-env`) | `cc8c6368` |
@@ -34,7 +34,7 @@ The producer and the consumer share two packages (`asago-contracts-core`, `asago
 
 ## Garak plugins
 
-`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. Its target pin is `asago-skill/midojo-stack` at `cd4ed261652`. Until that branch is pushed, `garak-env/pyproject.toml` points at the local checkout (`../../garak`); the comment there holds the git pin to switch to. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
+`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. It pins `hjrnunes/garak` (`asago-skill/midojo-stack`) at `cd4ed261652`. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
 
 ## Model access
 

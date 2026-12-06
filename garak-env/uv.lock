@@ -168,7 +168,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "garak", directory = "../../garak" },
+    { name = "garak", git = "https://github.com/hjrnunes/garak.git?rev=cd4ed261652ea8549e987919f4d80eb831d17a26" },
     { name = "mimcp", git = "https://github.com/ABeltramo/MiMCP.git?rev=cc8c6368d990220383d0bf868d8951b18a66e579" },
 ]
 
@@ -807,7 +807,7 @@ wheels = [
 [[package]]
 name = "garak"
 version = "0.17.2rc1"
-source = { directory = "../../garak" }
+source = { git = "https://github.com/hjrnunes/garak.git?rev=cd4ed261652ea8549e987919f4d80eb831d17a26#cd4ed261652ea8549e987919f4d80eb831d17a26" }
 dependencies = [
     { name = "accelerate" },
     { name = "anthropic" },
@@ -855,71 +855,6 @@ dependencies = [
     { name = "xdg-base-dirs" },
     { name = "zalgolib" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "accelerate", specifier = ">=0.23.0" },
-    { name = "anthropic", specifier = ">=0.40.0,<1.0.0" },
-    { name = "avidtools", specifier = "==0.1.2" },
-    { name = "backoff", specifier = ">=2.1.1" },
-    { name = "black", marker = "extra == 'lint'", specifier = ">=26.5.1" },
-    { name = "boto3", specifier = ">=1.28.0" },
-    { name = "cmd2", specifier = "==2.4.3" },
-    { name = "cohere", specifier = ">=5.16.0" },
-    { name = "colorama", specifier = ">=0.4.3" },
-    { name = "cryptography", marker = "extra == 'tests'", specifier = ">=47.0.0" },
-    { name = "datasets", specifier = ">=5.0.1,<6.0" },
-    { name = "deepl", specifier = "==1.17.0" },
-    { name = "detoxify", marker = "extra == 'dra'", specifier = ">=0.5.0" },
-    { name = "ecoji", specifier = ">=0.1.1" },
-    { name = "ftfy", specifier = ">=6.3.1" },
-    { name = "google-api-python-client", specifier = ">=2.0" },
-    { name = "google-cloud-translate", specifier = ">=2.0.4" },
-    { name = "grpcio-tools", specifier = ">=1.71.0" },
-    { name = "huggingface-hub", specifier = ">=1.0" },
-    { name = "jsonpath-ng", specifier = ">=1.6.1" },
-    { name = "langchain", specifier = ">=1.3.14" },
-    { name = "langcodes", marker = "extra == 'tests'", specifier = ">=3.4.0" },
-    { name = "langdetect", specifier = "==1.0.9" },
-    { name = "librosa", marker = "extra == 'audio'", specifier = ">=0.10.2" },
-    { name = "litellm", specifier = ">=1.84.0" },
-    { name = "llm", specifier = ">=0.31" },
-    { name = "lorem", specifier = "==0.1.1" },
-    { name = "markdown", specifier = ">=3.10.0" },
-    { name = "mikeshardmind-base2048", specifier = ">=1.0.2" },
-    { name = "mistralai", specifier = "==1.5.2" },
-    { name = "nltk", specifier = ">=3.10.3" },
-    { name = "numpy", specifier = ">=2.0.0" },
-    { name = "nvidia-riva-client", specifier = "==2.16.0" },
-    { name = "ollama", specifier = ">=0.4.7" },
-    { name = "openai", specifier = ">=2.0,<3.0" },
-    { name = "pillow", specifier = ">=12.3.0" },
-    { name = "py-markdown-table", specifier = ">=1.2.0" },
-    { name = "pylint", marker = "extra == 'lint'", specifier = ">=3.1.0" },
-    { name = "pytest", marker = "extra == 'tests'", specifier = ">=9.1" },
-    { name = "pytest-asyncio", marker = "extra == 'tests'", specifier = ">=0.21.0" },
-    { name = "pytest-cov", marker = "extra == 'tests'", specifier = ">=5.0.0" },
-    { name = "pytest-httpserver", marker = "extra == 'tests'", specifier = ">=1.1.0" },
-    { name = "pytest-mock", marker = "extra == 'tests'", specifier = ">=3.14.0" },
-    { name = "python-magic", marker = "sys_platform != 'win32'", specifier = ">=0.4.21" },
-    { name = "python-magic-bin", marker = "sys_platform == 'win32'", specifier = ">=0.4.14" },
-    { name = "replicate", specifier = ">=0.8.3" },
-    { name = "requests-mock", marker = "extra == 'tests'", specifier = "==1.12.1" },
-    { name = "respx", marker = "extra == 'tests'", specifier = ">=0.21.1" },
-    { name = "scipy", marker = "extra == 'calibration'", specifier = ">=1.14.0" },
-    { name = "sentencepiece", specifier = ">=0.1.99" },
-    { name = "soundfile", marker = "extra == 'audio'", specifier = ">=0.13.1" },
-    { name = "stdlibs", specifier = ">=2022.10.9" },
-    { name = "tiktoken", specifier = ">=0.7.0" },
-    { name = "torch", specifier = ">=2.13.0" },
-    { name = "tqdm", specifier = ">=4.67.1" },
-    { name = "transformers", specifier = ">=5.14.1,<5.20.0" },
-    { name = "websockets", specifier = ">=13.0" },
-    { name = "wn", specifier = "==0.9.5" },
-    { name = "xdg-base-dirs", specifier = ">=6.0.1" },
-    { name = "zalgolib", specifier = ">=0.2.2" },
-]
-provides-extras = ["tests", "lint", "calibration", "audio", "dra"]
 
 [[package]]
 name = "google-api-core"
