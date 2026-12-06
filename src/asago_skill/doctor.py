@@ -8,6 +8,7 @@ import shlex
 import shutil
 import socket
 import subprocess
+import sys
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -365,6 +366,8 @@ def check_stack(
         )
     else:
         ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
+        if not (ogx and ogx.exists()):
+            ogx = Path(sys.executable).parent / "ogx"
         ok = bool(ogx and ogx.exists())
         report.add(
             "stack:host-ogx",

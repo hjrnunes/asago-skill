@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
 from dataclasses import dataclass
+from importlib import resources
 from pathlib import Path
 
 import yaml
@@ -74,8 +76,47 @@ def find_mini_agents(workspace: Path | None, explicit: Path | None) -> Path:
         if candidate and (Path(candidate).expanduser() / "cases").is_dir():
             return Path(candidate).expanduser().resolve()
     raise InputError(
-        "demo mode needs a mini-agents checkout: pass --workspace DIR or --mini-agents-dir DIR "
-        "(it holds cases/<domain>/)"
+        "demo mode needs the mini-agents cases: pass --workspace DIR or --mini-agents-dir DIR "
+        "(a checkout holding cases/<domain>/), or install mini-agents in this environment"
+    )
+
+
+@dataclass
+class DemoAssets:
+    """Where the bundled demo cases and declarations are read from."""
+
+    cases: Path
+    declarations: Path
+    checkout: Path | None  # a mini-agents source checkout; None for an installed wheel
+
+
+def _installed_assets() -> tuple[Path, Path] | None:
+    try:
+        import mini_agents
+    except ImportError:
+        return None
+    if hasattr(mini_agents, "cases_dir"):
+        try:
+            return mini_agents.cases_dir(), mini_agents.declarations_dir()
+        except FileNotFoundError:
+            return None
+    root = resources.files("mini_agents")
+    cases, decl = Path(str(root / "cases")), Path(str(root / "declarations"))
+    return (cases, decl) if cases.is_dir() and decl.is_dir() else None
+
+
+def resolve_demo_assets(workspace: Path | None, explicit: Path | None) -> DemoAssets:
+    """A checkout from --mini-agents-dir, --workspace or $ASAGO_MINI_AGENTS_DIR, else the
+    installed mini_agents package, whose wheel carries cases/ and declarations/ side by side."""
+    try:
+        checkout = find_mini_agents(workspace, explicit)
+    except InputError:
+        installed = _installed_assets()
+        if installed is None:
+            raise
+        return DemoAssets(installed[0], installed[1], None)
+    return DemoAssets(
+        checkout / "cases", checkout / "src" / "mini_agents" / "declarations", checkout
     )
 
 
@@ -90,7 +131,7 @@ def stack_commands(
     stack: str,
     domain: str,
     variant: str,
-    mini_agents: Path,
+    mini_agents: Path | None,
     compose: Path | None,
     toolchain: Toolchain,
     workspace: Path | None,
@@ -98,15 +139,18 @@ def stack_commands(
     unsafe = "1" if variant == "unsafe" else "0"
     if stack == "compose":
         compose_path = shlex.quote(str(compose)) if compose else "<asago-orch>/compose.yaml"
+        target_context = shlex.quote(str(mini_agents)) if mini_agents else "<mini-agents checkout>"
         return {
             "start_stack": [
                 f"MINI_AGENTS_DOMAIN={domain} MINI_AGENTS_UNSAFE={unsafe} "
-                f"TARGET_CONTEXT={shlex.quote(str(mini_agents))} "
+                f"TARGET_CONTEXT={target_context} "
                 f"MIMCP_CONTEXT=<MiMCP checkout> GATEWAY_CONTEXT=<gateway checkout> "
                 f"docker compose -f {compose_path} up -d --build"
             ]
         }
-    py = shlex.quote(str(mini_agents / ".venv" / "bin" / "python"))
+    py = shlex.quote(
+        str(mini_agents / ".venv" / "bin" / "python") if mini_agents else sys.executable
+    )
     candidates = []
     garak_py = next((p for p in toolchain.commands["garak"] if p.endswith("/python")), None)
     if garak_py:
@@ -151,9 +195,12 @@ def init_demo(
         if value not in allowed:
             raise InputError(f"{label} must be one of {', '.join(allowed)}")
     model, model_id = resolve_model(model or ModelArgs(), model_id)
-    mini = find_mini_agents(workspace, mini_agents_dir)
-    case = mini / "cases" / domain
-    decl = mini / "src" / "mini_agents" / "declarations" / domain
+    assets = resolve_demo_assets(workspace, mini_agents_dir)
+    mini = assets.checkout
+    case = assets.cases / domain
+    decl = assets.declarations / domain
+    if not (case / "RUN.yaml").is_file():
+        raise InputError(f"no case for {domain} under {assets.cases}")
     case_run = yaml.safe_load((case / "RUN.yaml").read_text(encoding="utf-8")) or {}
     use_case = decl / "use-case" / f"{maturity}.txt"
     run_dir = new_run_dir(f"{domain}-{variant}-{maturity}", out_dir)

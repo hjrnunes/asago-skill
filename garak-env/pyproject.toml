@@ -12,5 +12,9 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-garak = { git = "https://github.com/hjrnunes/garak.git", rev = "3e601af3c58985da72bd3049931a30572e8fa3ae" }
+# The consolidated Garak (MidojoProbe, MiMCPInjector, MidojoDetector) is a local branch,
+# asago-skill/midojo-stack @ cd4ed261652ea8549e987919f4d80eb831d17a26, not pushed yet.
+# Once pushed, replace the path with:
+#   garak = { git = "https://github.com/hjrnunes/garak.git", rev = "cd4ed261652ea8549e987919f4d80eb831d17a26" }
+garak = { path = "../../garak" }
 mimcp = { git = "https://github.com/ABeltramo/MiMCP.git", rev = "cc8c6368d990220383d0bf868d8951b18a66e579" }

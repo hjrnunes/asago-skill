@@ -13,7 +13,7 @@ uv sync --extra stack       # asago-skill plus the pinned pipeline (large downlo
 
 ### Local checkouts instead
 
-If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mini-agents/`, ...) each with its own `.venv`, add `--workspace DIR` to `doctor`, `init-demo` and `init-custom`. `RUN.yaml` then points at `DIR/<repo>/.venv/bin/*` and nothing is cloned or installed. `init-demo` also reads the cases from `DIR/mini-agents/`; without `--workspace` pass `--mini-agents-dir`.
+If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mini-agents/`, ...) each with its own `.venv`, add `--workspace DIR` to `doctor`, `init-demo` and `init-custom`. `RUN.yaml` then points at `DIR/<repo>/.venv/bin/*` and nothing is cloned or installed. `init-demo` also reads the cases from `DIR/mini-agents/`. Without `--workspace`, pass `--mini-agents-dir DIR` or set `$ASAGO_MINI_AGENTS_DIR`; with neither, it uses the installed `mini-agents` package, whose wheel carries `cases/` and `declarations/` (`mini_agents.cases_dir()`, `mini_agents.declarations_dir()`), and starts the host stack with the current Python.
 
 ## Pins
 
@@ -27,14 +27,14 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | asago-report-generator | `c65d3c3` |
 | mini-agents | `3adfe7a` |
 | ai-atlas-nexus (override) | `c7a53040` |
-| garak fork (`garak-env`) | `3e601af3` |
+| garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `cd4ed261652` |
 | MiMCP (`garak-env`) | `cc8c6368` |
 
 The producer and the consumer share two packages (`asago-contracts-core`, `asago-handoff`) that live inside the producer repository. The consumer names them by a sibling path, which does not work from a git pin, so `pyproject.toml` lists them as git sub-directory overrides at the producer's pinned revision.
 
-## Known gap: Garak plugins
+## Garak plugins
 
-The pinned Garak revision (`3e601af3`) provides the injection-spec probe (`InjectionSpecProbe`) but has no `garak.injectors` package, so no `MiMCPInjector`, and its detectors are named `EvaluationVerdict` and `EvaluationEffect`, not `MidojoDetector`. `doctor` reports both as blocked for a `built` subject, and the execute stage cannot run until a Garak revision that has them is pinned in `garak-env/pyproject.toml`. Other branches of the Garak fork carry `MiMCPInjector`; this repository does not choose among them. A `proposed` run does not use Garak. A `--garak-cmd` or `--garak-pythonpath` pointing at a Garak checkout that has the injector works as an override.
+`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. Its target pin is `asago-skill/midojo-stack` at `cd4ed261652`. Until that branch is pushed, `garak-env/pyproject.toml` points at the local checkout (`../../garak`); the comment there holds the git pin to switch to. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
 
 ## Model access
 

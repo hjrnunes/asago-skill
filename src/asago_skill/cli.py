@@ -130,7 +130,8 @@ def doctor_cmd(
             approved = approved or settings["approved_profiles"]
         root = repo_root()
         try:
-            mini = init_mod.find_mini_agents(workspace, mini_agents_dir)
+            assets = init_mod.resolve_demo_assets(workspace, mini_agents_dir)
+            mini = assets.checkout or assets.cases.parent
         except InputError:
             mini = None
         report = doctor_mod.run_doctor(

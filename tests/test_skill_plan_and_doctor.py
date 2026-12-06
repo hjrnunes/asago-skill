@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from asago_skill import doctor as doc
 from asago_skill import plan
 from asago_skill.cli import app
-from asago_skill.workspace import Toolchain
+from asago_skill.workspace import Toolchain, repo_root, resolve_garak
 
 runner = CliRunner()
 CANARY = "canary-value-0123456789abcdef"
@@ -327,3 +327,27 @@ def test_doctor_run_yaml_supplies_commands_and_profile_args(tmp_path, monkeypatc
     )  # fmt: skip
     detail = {c["name"]: c for c in last_json(override.output)["checks"]}["binary:garak"]["detail"]
     assert "nonexistent" not in detail
+
+
+def test_garak_defaults_to_the_repo_garak_env_without_an_override(tmp_path):
+    env_python = repo_root() / "garak-env" / ".venv" / "bin" / "python"
+    if not env_python.exists():
+        pytest.skip("garak-env is not synced")
+    empty_workspace = tmp_path / "ws"  # no garak/.venv here, so the fallback applies
+    cmd, _ = resolve_garak(empty_workspace, None, None)
+    assert cmd == [str(env_python), "-m", "garak"]
+    cmd, _ = resolve_garak(None, None, None)
+    assert cmd == [str(env_python), "-m", "garak"]
+    assert resolve_garak(None, "py -m garak", None)[0] == ["py", "-m", "garak"]
+
+
+def test_garak_env_provides_all_three_plugins():
+    env_python = repo_root() / "garak-env" / ".venv" / "bin" / "python"
+    if not env_python.exists():
+        pytest.skip("garak-env is not synced")
+    code, out = doc._run([str(env_python), "-c", doc.PLUGIN_SCRIPT])
+    assert code == 0 and json.loads(out.strip().splitlines()[-1]) == {
+        "MidojoProbe": True,
+        "MiMCPInjector": True,
+        "MidojoDetector": True,
+    }

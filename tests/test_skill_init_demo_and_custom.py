@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -463,6 +464,59 @@ def test_live_notes_cover_durations_and_env_mapping(tmp_path, toolchain):
     )  # fmt: skip
     notes = " ".join(result.notes)
     assert "10-15 min" in notes and "POLICY_MAPPER_API_KEY" in notes
+
+
+def wheel_layout(tmp_path: Path) -> tuple[Path, Path]:
+    """cases/ and declarations/ side by side, as in a mini-agents wheel."""
+    src = WORKSPACE / "mini-agents"
+    shutil.copytree(src / "cases", tmp_path / "wheel" / "cases")
+    shutil.copytree(
+        src / "src" / "mini_agents" / "declarations", tmp_path / "wheel" / "declarations"
+    )
+    return tmp_path / "wheel" / "cases", tmp_path / "wheel" / "declarations"
+
+
+@needs_cases
+@pytest.mark.parametrize("stack", ["compose", "host"])
+def test_init_demo_falls_back_to_the_installed_mini_agents(tmp_path, toolchain, monkeypatch, stack):
+    cases, declarations = wheel_layout(tmp_path)
+    monkeypatch.delenv("ASAGO_MINI_AGENTS_DIR", raising=False)
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: (cases, declarations))
+    result = init_mod.init_demo(
+        toolchain=toolchain,
+        domain="ministays",
+        maturity="pitch",
+        stack=stack,
+        out_dir=tmp_path / "run",
+        model=ModelArgs(author_profile="author"),
+        model_id="m",
+    )
+    assert result.validated
+    cfg = load_config(result.run_yaml)
+    expected = (declarations / "ministays" / "use-case" / "pitch.txt").read_text()
+    assert Path(cfg["use_case"]).read_text() == expected
+    assert Path(cfg["tools"]).is_file() and Path(cfg["target_profile"]).is_file()
+    assert all(Path(p).is_file() for p in cfg["policy"])
+    start = result.commands["start_stack"]
+    if stack == "host":
+        assert start[0].startswith(sys.executable)  # no checkout .venv in a wheel install
+    else:
+        assert "<mini-agents checkout>" in start[0]
+
+
+def test_demo_without_any_mini_agents_source_is_blocked(tmp_path, toolchain, monkeypatch):
+    monkeypatch.delenv("ASAGO_MINI_AGENTS_DIR", raising=False)
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: None)
+    with pytest.raises(InputError, match="install mini-agents"):
+        init_mod.init_demo(toolchain=toolchain, domain="miniclinic", out_dir=tmp_path / "r")
+
+
+@needs_cases
+def test_a_checkout_wins_over_the_installed_package(tmp_path, monkeypatch):
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: (tmp_path, tmp_path))
+    assets = init_mod.resolve_demo_assets(WORKSPACE, None)
+    assert assets.checkout == WORKSPACE / "mini-agents"
+    assert assets.declarations == WORKSPACE / "mini-agents/src/mini_agents/declarations"
 
 
 STUB = textwrap.dedent(
