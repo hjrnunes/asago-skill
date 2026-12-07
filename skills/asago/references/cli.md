@@ -62,6 +62,8 @@ Without an author profile or model id, `RUN.yaml` carries placeholders and the c
 
 `doctor --run-yaml RUN.yaml` takes tool commands (including `garak`), the profiles of every job (from `args`, `author_profile` and `model_assignments`) and the profiles and approved-profiles files from an existing run; a CLI flag wins. Doctor checks that each named profile exists in the profiles file (`profile:map`, `profile:generate`, `profile:author`, `profile:target`) and that the analyse profile's family is approved. With a profile known, doctor parses `approved-profiles.toml` and reports `needs_input` if the profile is not one of the listed `families` (a family name matches itself and `<family>-...`).
 
+With `--check-ports`, an open port is not enough: doctor sends one side-effect-free request to `127.0.0.1` (1 s timeout) and checks who answers. MiMCP: `GET /mcp` returns `401` naming `X-MiMCP-Session`. Target (`:9101`): an MCP `initialize` returns `serverInfo` or `protocolVersion`. Gateway (`:9321`): OGX `GET /v1/version` and `GET /v1/health`. A closed port is `needs_input`; an open port with another listener is `blocked` (stop it, or pass `--mimcp-port`). For `built` runs doctor also needs a non-empty `OPENAI_API_KEY` (`needs_input`): Garak's `OpenAIResponsesGenerator` aborts without one, and any value works against a gateway with auth disabled.
+
 `doctor` reports environment variable names as set or unset. It never reads a value into its output.
 
 ## asago-orch
@@ -72,6 +74,14 @@ asago-orch run --config RUN.yaml --out RUN --from map --to generate # proposed, 
 asago-orch run --config RUN.yaml --out RUN --from report --to report
 asago-orch summary RUN
 ```
+
+Resume after fixing a blocker, without rerunning earlier stages (such as `map`):
+
+```text
+asago-orch run RUN/RUN.yaml --from analyse   # or --from author, --from execute, ...
+```
+
+`run.json` shows `status: "running"` while a stage is in flight.
 
 Exit `0` every requested stage ran. Exit `3` a producer refused and the run stopped cleanly (nothing downstream ran). Exit `1` a stage failed: read the `*.log` named in `RUN/run.json`.
 

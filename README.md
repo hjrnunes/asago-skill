@@ -30,6 +30,8 @@ Already have the repositories checked out side by side (`asago-orch/`, `mini-age
 Skip `--extra stack` and pass `--workspace DIR` to every command; the tools then come from
 each checkout's own `.venv` and `garak-env/.venv` is picked up automatically.
 
+On a fresh checkout the first `uv run asago-skill plan` creates `.venv` silently before it prints. Expect a pause, or run `uv sync` first.
+
 ### Agent harness discovery
 
 - **Claude Code:** `.claude/skills/{asago,asago-eval}` links both skills automatically when

@@ -75,7 +75,7 @@ def toolchain(tmp_path):
     return Toolchain(commands, str(orch), "standalone", str(nexus))
 
 
-def probes(tmp_path, env=None, docker=True, ports=(), plugins=None):
+def probes(tmp_path, env=None, docker=True, ports=(), plugins=None, http=None):
     plugins = (
         plugins
         if plugins is not None
@@ -91,6 +91,7 @@ def probes(tmp_path, env=None, docker=True, ports=(), plugins=None):
         env=env or {},
         which=lambda name: f"/usr/bin/{name}" if (docker or name != "docker") else None,
         port_open=lambda host, port: port in ports,
+        http=http or (lambda *_a: None),
         run=run,
         home=tmp_path / "home",
     )
@@ -197,7 +198,16 @@ def test_host_stack_checks_ogx_mimcp_and_ports(tmp_path, toolchain):
         mini_agents=mini,
         garak_env=garak_env,
         check_ports=True,
-        probes=probes(tmp_path, FULL_ENV, docker=False, ports=(9321,)),
+        probes=probes(
+            tmp_path,
+            FULL_ENV,
+            docker=False,
+            ports=(9321,),
+            http=lambda m, p, path, body, h: (
+                200,
+                '{"version": "1"}' if "version" in path else '{"status": "OK"}',
+            ),
+        ),
     )
     by_name = {c.name: c for c in report.checks}
     assert by_name["stack:mode"].detail == "host"

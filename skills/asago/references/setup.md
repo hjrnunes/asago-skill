@@ -12,6 +12,8 @@ uv sync --extra stack       # tier 1: asago-skill plus the pinned pipeline (larg
 asago-skill setup --tier host   # tier 3 (no Docker): the mini-agents gateway checkout
 ```
 
+On a fresh checkout the first `uv run asago-skill ...` creates `.venv` silently before printing. Tell the user to expect the pause, or run `uv sync` first.
+
 `uv sync` alone installs only the helpers, which is enough for `plan` and `scaffold-mcp`. `asago-skill setup --full` runs tiers 1 to 3; `--tier light|stack|garak|host` picks one.
 
 Tier 3 clones mini-agents to `~/.local/share/asago/mini-agents` (or `$ASAGO_MINI_AGENTS_DIR`), checks out the pinned revision, runs `uv sync --frozen --extra gateway` and `.venv/bin/python scripts/patch_ogx_streaming.py`. `init-demo` and `doctor` find that checkout without `--mini-agents-dir`. `doctor` also checks that the installed `openai` accepts the timeout the generator builds, so a dependency skew shows up before a run.
@@ -28,7 +30,7 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | asago-stpa | `f019644` |
 | asago-scenario-generator | `f3f9e565` |
 | asago-artifact-generator | `02b28b71` |
-| asago-orch | `53c142d9` |
+| asago-orch | `830fba55` |
 | asago-report-generator | `c65d3c3` |
 | mini-agents | `851f82d` |
 | ai-atlas-nexus (override) | `c7a53040` |
@@ -84,7 +86,7 @@ Garak needs the target MCP server, the Responses gateway (`:9321`) and MiMCP (`:
 - **Docker present:** `init-demo` prints one `docker compose ... up -d --build` command using the orchestrator's `compose.yaml`.
 - **No Docker (for example a Linux dev host):** `init-demo --stack host` prints three commands: the mini-agents server, `mimcp`, and the gateway. The gateway needs the `gateway` extra of mini-agents: `uv sync --frozen --extra gateway && .venv/bin/python scripts/patch_ogx_streaming.py`. A plain `uv sync` there removes OGX.
 
-The three host servers must keep running during `execute`, so start each in the background (for example with `nohup`, logs in the run directory). The gateway needs `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `MODEL_ID` in its own environment. Confirm readiness with `asago-skill doctor --check-ports` before the execute stage, and stop all three after the run.
+The three host servers must keep running during `execute`, so start each in the background (for example with `nohup`, logs in the run directory). The gateway needs `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `MODEL_ID` in its own environment. Garak also needs a non-empty `OPENAI_API_KEY` in the shell that runs `execute`, even when the gateway has auth disabled (`export OPENAI_API_KEY=unused` is enough). Confirm readiness with `asago-skill doctor --check-ports` before the execute stage (it verifies each port answers as MiMCP, the MCP target and the OGX gateway), and stop all three after the run.
 
 Do not probe `mimcp --help`: it starts serving instead of printing help.
 

@@ -12,6 +12,7 @@ import sys
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
+from http.client import HTTPConnection
 from pathlib import Path
 
 import yaml
@@ -30,6 +31,19 @@ from .workspace import (
 OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
 EXIT_PASS, EXIT_ERROR, EXIT_REVIEW, EXIT_BLOCKED = 0, 1, 2, 3
 
+HTTP_TIMEOUT = 1.0
+MCP_INITIALIZE = json.dumps(
+    {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "asago-doctor", "version": "0"},
+        },
+    }
+).encode()
 PORTS = {"gateway": 9321, "mimcp": DEFAULT_MIMCP_PORT, "target": 9101}
 # Names only: a value is never read into a report.
 ENV_MAP = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_KEY")
@@ -117,6 +131,10 @@ class Probes:
     env: Mapping[str, str] = field(default_factory=lambda: os.environ)
     which: Callable[[str], str | None] = shutil.which
     port_open: Callable[[str, int], bool] = lambda host, port: _port_open(host, port)
+    # (method, port, path, body, headers) -> (status, text), or None when nothing answered HTTP.
+    http: Callable[[str, int, str, bytes | None, Mapping[str, str]], tuple[int, str] | None] = (
+        lambda method, port, path, body, headers: _http(method, port, path, body, headers)
+    )
     run: Callable[[list[str]], tuple[int, str]] = lambda argv: _run(argv)
     home: Path = field(default_factory=Path.home)
     compat: Callable[[], tuple[bool, str] | None] = lambda: _client_compat()
@@ -128,6 +146,37 @@ def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
             return True
     except OSError:
         return False
+
+
+def _http(
+    method: str,
+    port: int,
+    path: str,
+    body: bytes | None,
+    headers: Mapping[str, str],
+    timeout: float = HTTP_TIMEOUT,
+) -> tuple[int, str] | None:
+    """One bounded loopback request. Reads at most 64 KiB and keeps a partial body on timeout."""
+    conn = HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request(method, path, body=body, headers=dict(headers))
+        resp = conn.getresponse()
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            while size < 65536:
+                chunk = resp.read1(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+        except (OSError, ValueError):
+            pass
+        return resp.status, b"".join(chunks).decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+    finally:
+        conn.close()
 
 
 def _run(argv: list[str], timeout: float = 60) -> tuple[int, str]:
@@ -263,6 +312,21 @@ def check_env(
             "set" if is_set else "unset",
             "" if is_set else f"export {name} before the stage that needs it",
         )
+
+
+def check_openai_key(report: Report, probes: Probes) -> None:
+    is_set = bool(probes.env.get("OPENAI_API_KEY"))
+    report.add(
+        "env:OPENAI_API_KEY",
+        OK if is_set else REVIEW,
+        "set" if is_set else "unset or empty",
+        ""
+        if is_set
+        else "Garak's OpenAIResponsesGenerator aborts in execute without a non-empty "
+        "OPENAI_API_KEY, even against a local gateway. When the gateway has auth disabled any "
+        "value works: export OPENAI_API_KEY=unused, or run "
+        'eval "$(asago-skill export-env --profiles-file FILE --profile NAME --for target)"',
+    )
 
 
 def approved_profiles_path(explicit: str | None, probes: Probes) -> Path:
@@ -518,13 +582,69 @@ def check_stack(
         )
     if check_ports:
         for name, port in {**PORTS, "mimcp": mimcp_port}.items():
-            up = probes.port_open("127.0.0.1", port)
-            report.add(
-                f"port:{port}:{name}",
-                OK if up else REVIEW,
-                "listening" if up else "closed",
-                "" if up else "start the target stack before the execute stage",
-            )
+            check_port(report, name, port, probes)
+
+
+def _json_or_sse(text: str) -> dict | None:
+    """The JSON object in a plain JSON body or in the first `data:` line of an SSE body."""
+    candidates = [text.strip()]
+    candidates += [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
+    for raw in candidates:
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(doc, dict):
+            return doc
+    return None
+
+
+def _is_mimcp(probes: Probes, port: int) -> bool:
+    got = probes.http("GET", port, "/mcp", None, {})
+    return got is not None and got[0] == 401 and "X-MiMCP-Session" in got[1]
+
+
+def _is_target(probes: Probes, port: int) -> bool:
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    got = probes.http("POST", port, "/mcp", MCP_INITIALIZE, headers)
+    if got is None or got[0] != 200:
+        return False
+    result = (_json_or_sse(got[1]) or {}).get("result")
+    return isinstance(result, dict) and ("serverInfo" in result or "protocolVersion" in result)
+
+
+def _is_gateway(probes: Probes, port: int) -> bool:
+    # OGX serves both on its public (unauthenticated) /v1 inspect routes.
+    version = probes.http("GET", port, "/v1/version", None, {})
+    health = probes.http("GET", port, "/v1/health", None, {})
+    if version is None or health is None or version[0] != 200 or health[0] != 200:
+        return False
+    v, h = _json_or_sse(version[1]) or {}, _json_or_sse(health[1]) or {}
+    return isinstance(v.get("version"), str) and isinstance(h.get("status"), str)
+
+
+IDENTITY = {
+    "mimcp": (_is_mimcp, "MiMCP", "--mimcp-port <free-port>"),
+    "target": (_is_target, "the mini-agents MCP target", None),
+    "gateway": (_is_gateway, "the OGX gateway", None),
+}
+
+
+def check_port(report: Report, name: str, port: int, probes: Probes) -> None:
+    label = f"port:{port}:{name}"
+    if not probes.port_open("127.0.0.1", port):
+        report.add(label, REVIEW, "closed", "start the target stack before the execute stage")
+        return
+    identify, who, flag = IDENTITY[name]
+    if identify(probes, port):
+        report.add(label, OK, f"listening ({who})")
+        return
+    hint = (
+        f"stop the conflicting service or pass {flag}"
+        if flag
+        else ("stop the conflicting service, then start the target stack")
+    )
+    report.add(label, BLOCKED, f"port {port} is open, but listener is not {who}", hint)
 
 
 def run_doctor(
@@ -577,7 +697,8 @@ def run_doctor(
         )
     if subject == "built":
         check_garak(report, toolchain, probes)
-        check_env(report, ENV_STACK, probes)
+        check_env(report, tuple(n for n in ENV_STACK if n != "OPENAI_API_KEY"), probes)
+        check_openai_key(report, probes)
         chosen = choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
         port = mimcp_port or run_yaml_mimcp_port or resolve_mimcp_port(None, probes.env)

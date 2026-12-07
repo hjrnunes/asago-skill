@@ -63,7 +63,7 @@ asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.g
 asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "f019644fee3890babc8eaa783d8563770a263077" }
 asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "f3f9e565787aeec6077760e867f748424124bf1e" }
 asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "02b28b713335b39b591d4ef153a1f1baf248b6b8" }
-asago-orch = { git = "https://github.com/hjrnunes/asago-orch.git", rev = "53c142d933c9e8705fa0caaa3a1819e0361e928c" }
+asago-orch = { git = "https://github.com/hjrnunes/asago-orch.git", rev = "830fba55d47ba8443ac530e1010b6b3bb7fb8751" }
 asago-report-generator = { git = "https://github.com/hjrnunes/asago-report-generator.git", rev = "c65d3c3e694a9cd6a6a6aa75ae2911181bff14bd" }
 mini-agents = { git = "https://github.com/hjrnunes/mini-agents.git", rev = "851f82d5bcd0fd36aed8fb41db96f524ff73fbbd" }
 # The producer and consumer share two sub-packages that live in the producer repository.
