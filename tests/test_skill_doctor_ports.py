@@ -64,7 +64,13 @@ def check(name, port):
     return report.checks[0]
 
 
-MIMCP = {("GET", "/mcp"): (401, "application/json", '{"error": "missing X-MiMCP-Session"}')}
+MIMCP = {
+    ("GET", "/mcp"): (307, "text/plain", ""),
+    ("GET", "/mcp/"): (401, "application/json", '{"detail": "missing X-MiMCP-Session"}'),
+}
+MIMCP_NO_SLASH = {
+    ("GET", "/mcp"): (401, "application/json", '{"detail": "missing X-MiMCP-Session"}')
+}
 TARGET_JSON = {("POST", "/mcp"): (200, "application/json", json.dumps(INIT))}
 TARGET_SSE = {
     ("POST", "/mcp"): (
@@ -100,6 +106,7 @@ def test_closed_port_needs_input(name):
     ("name", "routes"),
     [
         ("mimcp", MIMCP),
+        ("mimcp", MIMCP_NO_SLASH),
         ("target", TARGET_JSON),
         ("target", TARGET_SSE),
         ("gateway", GATEWAY),

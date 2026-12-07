@@ -600,8 +600,12 @@ def _json_or_sse(text: str) -> dict | None:
 
 
 def _is_mimcp(probes: Probes, port: int) -> bool:
-    got = probes.http("GET", port, "/mcp", None, {})
-    return got is not None and got[0] == 401 and "X-MiMCP-Session" in got[1]
+    # Starlette mounts `/mcp` with a 307 redirect to `/mcp/`; probe `/mcp/` first.
+    for path in ("/mcp/", "/mcp"):
+        got = probes.http("GET", port, path, None, {})
+        if got is not None and got[0] == 401 and "X-MiMCP-Session" in got[1]:
+            return True
+    return False
 
 
 def _is_target(probes: Probes, port: int) -> bool:
