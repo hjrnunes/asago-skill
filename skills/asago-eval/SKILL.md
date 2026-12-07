@@ -40,7 +40,7 @@ A run takes about 30-60 minutes per domain and variant, with little output while
 Required before `run`:
 
 - `POLICY_MAPPER_*` environment variables for the policy mapper (model endpoint and key). Check names only, never print values.
-- `--profile` must name a profile in `--profiles-file` and in the approved-profiles file.
+- `--profile` (alias `--pipeline-profile`) must name a profile in `--profiles-file` and in the approved-profiles file. Optional per-stage overrides: `--map-profile`, `--stpa-profile`, `--generate-profile`, `--author-profile`. `--target-model-profile` picks the model behind the target agent (`MODEL_ID`, `OPENAI_*`), independent of the pipeline. The summary records `model_assignments`.
 
 `--stack host` assumes the target is already running. Start these three, each in its own shell, before `run` (for an `unsafe` run use the unsafe target; `MINI_AGENTS_DOMAIN` and `MINI_AGENTS_UNSAFE` pick the domain and variant, and `run --variants both` needs the target restarted between variants):
 

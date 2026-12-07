@@ -47,6 +47,8 @@ def run_paired(
     shared_run: Path | None = None,
     stack_factory: StackFactory | None = None,
     compose: bool = False,
+    map_env: dict[str, str] | None = None,
+    target_env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Return {"shared": entry|None, "variants": {variant: entry}}; the caller scores them."""
     out: dict[str, Any] = {"shared": None, "variants": {}}
@@ -57,7 +59,7 @@ def run_paired(
         shared = out_root / f"{tag}-{dom}-shared"
         cfg = br.build_run_yaml(dom, None, maturity, shared, mini, workspace=ws, **cfg_args)
         br.write_run_dir(shared, cfg, mini, dom, **deployment)
-        code = br.run_blind(orch, shared, cfg, stages=("map", "export"))
+        code = br.run_blind(orch, shared, cfg, stages=("map", "export"), extra=map_env)
         out["shared"] = {
             "run_dir": str(shared),
             "orch_exit": code,
@@ -74,7 +76,7 @@ def run_paired(
         extra = {"MINI_AGENTS_DOMAIN": dom, "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0"}
         with stack_factory(dom, var) if stack_factory else nullcontext():
             if compose and ws is not None:
-                br.launch(br.compose_command(ws), rd, extra=extra)
+                br.launch(br.compose_command(ws), rd, extra={**extra, **(target_env or {})})
             code = br.run_blind(orch, rd, vcfg, stages=("execute", "report"), extra=extra)
         out["variants"][var] = {
             "run_dir": str(rd),

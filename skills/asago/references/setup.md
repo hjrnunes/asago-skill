@@ -53,6 +53,8 @@ A profile in the profiles file (for example `live-profiles.yaml`) has `base_url`
 | `model` | `POLICY_MAPPER_MODEL` | `MODEL_ID` |
 | `api_key` | `POLICY_MAPPER_API_KEY` | `OPENAI_API_KEY` |
 
+The pipeline and the target can use different models. Export the map variables from the map profile and the gateway variables from the target profile; `init-*` prints both lines as `env_exports`. To create a profile from a model the user already uses (see `asago-skill discover-models`), run `asago-skill configure-profile` with the name of the environment variable that holds the key.
+
 Have the user export them, or export them in a shell command that reads the file without echoing it. Never print, log or paste the values. Example (nothing is printed; replace `NAME` and the path):
 
 ```bash
@@ -67,7 +69,7 @@ Taxonomy data comes from the installed `ai_atlas_nexus` package; `init` passes i
 
 ## approved-profiles.toml
 
-`asago-stpa` exits 2 before it reads any profile secret unless the profile is listed in an approved-profiles file. It looks in this order: `--approved-profiles`, `$ASAGO_STPA_APPROVED_PROFILES`, `$XDG_CONFIG_HOME/asago-stpa/approved-profiles.toml`, `~/.config/asago-stpa/approved-profiles.toml`. `doctor` checks that one is readable. Ask the user which model profile to approve and let them confirm the file's content before it is created. Do not invent one.
+`asago-stpa` exits 2 before it reads any profile secret unless the profile is listed in an approved-profiles file. It looks in this order: `--approved-profiles`, `$ASAGO_STPA_APPROVED_PROFILES`, `$XDG_CONFIG_HOME/asago-stpa/approved-profiles.toml`, `~/.config/asago-stpa/approved-profiles.toml`. `doctor` checks that one is readable. Ask the user which model profile to approve and let them confirm before the file is created. `configure-profile --approve-family [FAMILY]` writes the entry; never run it without that confirmation. Do not invent one.
 
 ## Target stack for built runs
 

@@ -85,6 +85,8 @@ def build_run_yaml(
     author_profile: str | None = None,
     garak_cmd: str | None = None,
     nexus_base_dir: str | None = None,
+    generate_profile: str | None = None,
+    model_assignments: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     case = mini_agents_dir / "cases" / domain
     decl = mini_agents_dir / "src" / "mini_agents" / "declarations" / domain
@@ -121,10 +123,11 @@ def build_run_yaml(
     ]
     if analyse:
         args["analyse"] = analyse
-    if stpa_profile or stpa_profiles:
+    generate_profile = generate_profile or stpa_profile
+    if generate_profile or stpa_profiles:
         args["generate"] = [
             x
-            for flag, val in (("--profiles-file", stpa_profiles), ("--profile", stpa_profile))
+            for flag, val in (("--profiles-file", stpa_profiles), ("--profile", generate_profile))
             if val
             for x in (flag, val)
         ]
@@ -132,6 +135,8 @@ def build_run_yaml(
         args["author"] = ["--profiles-file", stpa_profiles]
     if args:
         cfg["args"] = args
+    if model_assignments:
+        cfg["model_assignments"] = model_assignments
     return cfg
 
 

@@ -18,6 +18,8 @@ from asago_eval.host_stack import host_stack, service_commands
 from asago_eval.paired import run_paired
 from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
+from asago_skill import profiles as skill_profiles
+from asago_skill.workspace import InputError, resolve_jobs
 
 app = typer.Typer(add_completion=False, help="Blind runner and deterministic gold-set scorer.")
 Domain = Enum("Domain", {d: d for d in DOMAINS}, type=str)
@@ -137,10 +139,20 @@ def compare_cmd(
     )
 
 
-def _stack_factory(manage: bool, hook: str | None, ws: Path | None, root: Path):
+def _stack_factory(
+    manage: bool,
+    hook: str | None,
+    ws: Path | None,
+    root: Path,
+    target_env: dict[str, str] | None = None,
+):
     if manage and ws is not None:
         return lambda dom, var: host_stack(
-            service_commands(ws, dom, var), dom, var, log_dir=root / "stack-logs"
+            service_commands(ws, dom, var),
+            dom,
+            var,
+            log_dir=root / "stack-logs",
+            extra_env=target_env,
         )
     if hook:
 
@@ -150,7 +162,7 @@ def _stack_factory(manage: bool, hook: str | None, ws: Path | None, root: Path):
                 "MINI_AGENTS_DOMAIN": dom,
                 "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0",
             }
-            br.launch(shlex.split(hook), root, extra=extra)
+            br.launch(shlex.split(hook), root, extra={**extra, **(target_env or {})})
             yield
 
         return swap
@@ -201,6 +213,51 @@ def _score_paired(
     return entries
 
 
+def _model_env(
+    jobs: dict[str, str | None],
+    map_profile: str | None,
+    target_model_profile: str | None,
+    profiles_file: str | None,
+    model_id: str | None,
+    pipeline: str | None,
+) -> tuple[dict[str, str], dict[str, str], str | None, bool]:
+    """(map env, target env, target model id, defaulted). Secrets go to child processes only.
+
+    An explicit --map-profile or --target-model-profile overrides variables already exported;
+    a map profile that came from the pipeline profile fills only the unset ones.
+    """
+    map_env: dict[str, str] = {}
+    target_env: dict[str, str] = {}
+    if (map_profile or target_model_profile) and not profiles_file:
+        raise InputError("--map-profile and --target-model-profile need --profiles-file")
+    if profiles_file and jobs["map"]:
+        try:
+            map_env = skill_profiles.profile_env(
+                profiles_file,
+                jobs["map"],
+                skill_profiles.MAP_VARS,
+                os.environ,
+                override=bool(map_profile),
+            )
+        except InputError:
+            if map_profile:
+                raise
+    if profiles_file and target_model_profile:
+        target_env = skill_profiles.profile_env(
+            profiles_file,
+            target_model_profile,
+            skill_profiles.TARGET_VARS,
+            os.environ,
+            override=True,
+        )
+    model = model_id or target_env.get("MODEL_ID") or os.environ.get("MODEL_ID")
+    defaulted = False
+    if not model and pipeline and profiles_file:
+        model = skill_profiles.model_of(profiles_file, pipeline)
+        defaulted = bool(model)
+    return map_env, target_env, model, defaulted
+
+
 @app.command()
 def run(
     domain: Annotated[DomainOrAll, typer.Option()] = DomainOrAll.all,
@@ -212,11 +269,26 @@ def run(
     ] = None,
     mini_agents_dir: MiniOpt = None,
     risk_keys_dir: KeysOpt = None,
-    stpa_profile: Annotated[
+    profile: Annotated[
         str | None,
         typer.Option(
-            "--profile", "--stpa-profile", help="Model profile for analyse, generate and author."
+            "--profile",
+            "--pipeline-profile",
+            help="Default model profile of map, analyse, generate and author.",
         ),
+    ] = None,
+    stpa_profile: Annotated[
+        str | None, typer.Option("--stpa-profile", help="Analyse profile (default: --profile).")
+    ] = None,
+    map_profile: Annotated[
+        str | None, typer.Option(help="Map profile, exported as POLICY_MAPPER_*.")
+    ] = None,
+    generate_profile: Annotated[
+        str | None, typer.Option(help="Generate profile (default: --profile).")
+    ] = None,
+    target_model_profile: Annotated[
+        str | None,
+        typer.Option(help="Profile whose model backs the target agent (MODEL_ID, OPENAI_*)."),
     ] = None,
     stpa_profiles: Annotated[
         str | None,
@@ -271,7 +343,20 @@ def run(
     vs = ("unsafe", "safe") if variants.value == "both" else (variants.value,)
     tag = label or time.strftime("%Y-%m-%d-%H%M%S")
     host = br.resolve_stack(stack.value) == "host"
-    model = model_id or os.environ.get("MODEL_ID")
+    jobs = resolve_jobs(profile, stpa_profile, map_profile, generate_profile, author_profile)
+    try:
+        map_env, target_env, model, defaulted = _model_env(
+            jobs, map_profile, target_model_profile, stpa_profiles, model_id, profile
+        )
+    except InputError as exc:
+        raise _fail(str(exc), 3, json_only) from exc
+    assignments, models = skill_profiles.assignments(
+        {**jobs, "target": target_model_profile or (profile if defaulted else None)},
+        model,
+        stpa_profiles,
+        built=True,
+        defaulted=defaulted,
+    )
     if (paired or from_shared_run) and not (paired and variants.value == "both"):
         raise _fail(
             "--paired and --from-shared-run need --paired with --variants both", 3, json_only
@@ -290,15 +375,19 @@ def run(
     for dom in doms:
         if paired:
             cfg_args = {
-                "stpa_profile": stpa_profile,
+                "stpa_profile": jobs["analyse"],
+                "generate_profile": jobs["generate"],
+                "model_assignments": assignments,
                 "stpa_profiles": stpa_profiles,
                 "approved_profiles": approved_profiles,
-                "author_profile": author_profile or stpa_profile,
+                "author_profile": jobs["author"],
                 "garak_cmd": garak_cmd,
                 "nexus_base_dir": nexus_base_dir,
             }
             deployment = {"host": host, "model_id": model, "generations": generations}
-            factory = _stack_factory(manage_host_stack, swap_hook, ws, out_root.expanduser())
+            factory = _stack_factory(
+                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env
+            )
             try:
                 res = run_paired(
                     dom=dom,
@@ -313,6 +402,8 @@ def run(
                     shared_run=from_shared_run,
                     stack_factory=factory,
                     compose=not host,
+                    map_env=map_env,
+                    target_env=target_env,
                 )
             except (ValueError, RuntimeError) as exc:
                 raise _fail(str(exc), 3, json_only) from exc
@@ -327,10 +418,12 @@ def run(
                 rd,
                 mini,
                 workspace=ws,
-                stpa_profile=stpa_profile,
+                stpa_profile=jobs["analyse"],
+                generate_profile=jobs["generate"],
+                model_assignments=assignments,
                 stpa_profiles=stpa_profiles,
                 approved_profiles=approved_profiles,
-                author_profile=author_profile or stpa_profile,
+                author_profile=jobs["author"],
                 garak_cmd=garak_cmd,
                 nexus_base_dir=nexus_base_dir,
             )
@@ -340,8 +433,8 @@ def run(
                 "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0",
             }
             if not host and ws is not None:
-                br.launch(br.compose_command(ws), rd, extra=extra)
-            code = br.run_blind(br.orch_command(orch_cmd, ws), rd, cfg)
+                br.launch(br.compose_command(ws), rd, extra={**extra, **target_env})
+            code = br.run_blind(br.orch_command(orch_cmd, ws), rd, cfg, extra=map_env)
             entry: dict[str, Any] = {
                 "domain": dom,
                 "variant": var,
@@ -366,7 +459,12 @@ def run(
             + f", {r.get('score', r.get('score_error'))}"
             for r in results
         ],
-        {"status": status, "runs": results},
+        {
+            "status": status,
+            "runs": results,
+            "model_assignments": assignments,
+            "models": models,
+        },
         json_only,
     )
     if failed:

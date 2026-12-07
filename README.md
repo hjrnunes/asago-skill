@@ -48,6 +48,9 @@ The pinned revisions, environment variables and `approved-profiles.toml` setup a
 ```bash
 .venv/bin/asago-skill plan --mode demo --subject built
 .venv/bin/asago-skill doctor --subject built --mode demo --check-ports
+.venv/bin/asago-skill discover-models          # profiles and models you already have; no secrets
+.venv/bin/asago-skill configure-profile --name fam-a --base-url https://HOST/v1 --model MODEL \
+  --api-key-env MY_KEY_VAR --approve-family       # the key is read from the variable, never printed
 .venv/bin/asago-skill init-demo --domain miniinstalments --variant unsafe --maturity design
 .venv/bin/asago-skill init-custom --subject proposed --policy policy.md --use-case use-case.txt
 .venv/bin/asago-skill scaffold-mcp --url http://localhost:9101/mcp --out ./inputs
@@ -56,6 +59,11 @@ The pinned revisions, environment variables and `approved-profiles.toml` setup a
 Each command prints readable text and ends with one JSON line (`--json` prints only the
 JSON). Exit codes: `0` done, `2` needs your review or input, `3` blocked, `1` unexpected
 failure.
+
+Pick models per job with `--pipeline-profile` (default for map, analyse, generate, author),
+`--map-profile`, `--stpa-profile`, `--generate-profile`, `--author-profile`, and
+`--target-model-profile` for the agent under test. `doctor --run-yaml RUN.yaml` checks them all.
+`asago-eval run` takes the same options. Details: [`skills/asago/references/cli.md`](skills/asago/references/cli.md).
 
 Every run gets a fresh directory, `~/.asago/runs/<timestamp>-<label>/`, with inputs copied
 under `inputs/` next to a SHA-256 manifest. Secrets stay in environment variables; reports

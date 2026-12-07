@@ -13,7 +13,13 @@ Every `asago-skill` command prints readable text, then one JSON object on the la
 
 ```text
 asago-skill plan --mode {demo|custom} --subject {built|proposed}
-asago-skill doctor [--run-yaml RUN.yaml] [--profile NAME | --stpa-profile NAME] [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
+asago-skill discover-models [--profiles-file FILE] [--approved-profiles FILE] [--probe-local]
+asago-skill configure-profile --name NAME --base-url URL --model MODEL (--api-key-env VAR | --no-api-key)
+                   [--context-window N] [--max-completion-tokens N] [--profiles-file FILE]
+                   [--approve-family [FAMILY]] [--approved-profiles FILE] [--overwrite]
+asago-skill doctor [--run-yaml RUN.yaml] [--pipeline-profile NAME] [--map-profile N] [--stpa-profile N]
+                   [--generate-profile N] [--author-profile N] [--target-model-profile N]
+                   [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
                    [--stack {auto|compose|host}] [--check-ports] [--mini-agents-dir DIR]
                    [--approved-profiles FILE] [--profiles-file FILE]
                    [--garak-cmd CMD] [--garak-pythonpath PATH]
@@ -30,16 +36,25 @@ asago-skill scaffold-mcp --url URL --out DIR
 
 Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a new, empty run directory; default `~/.asago/runs/<stamp>-<label>`), `scaffold-mcp` takes `--out`, and `asago-orch` takes `--out RUN`. `plan` takes its flags directly and writes nothing; `init-demo` writes `RUN.yaml`, which holds the resolved `garak` command.
 
-Model options for `init-demo` and `init-custom`:
+### discover-models and configure-profile
 
-- `--profile NAME`: shortcut. Sets `--stpa-profile` and `--author-profile` when those are omitted, and for `init-demo` takes `--model-id` from the profile's `model` in the profiles file (only `model` is read, never the key).
+`discover-models` prints `existing_profiles` (name, `source_file`, `model`, `base_url`, `has_api_key`, `context_window`, `max_completion_tokens`, `family_approved`) from `--profiles-file`, `~/.config/asago/profiles.yaml` and `~/.config/asago-scenario-generator/live-profiles.yaml`. `harness_candidates` come from environment variables (names and whether set), `~/.codex/config.toml`, `~/.claude/settings.json` and `~/.config/opencode/opencode.json` (model and base URL only). `--probe-local` asks Ollama and vLLM on localhost for served models. `has_ready_profile` is true when a valid profile's family is approved. Nothing secret is printed.
+
+`configure-profile` writes one profile (default `~/.config/asago/profiles.yaml`, mode `0600`, directories `0700`) and keeps the others. There is no `--api-key` flag: `--api-key-env VAR` reads the key from the variable `VAR`; `--no-api-key` writes `unused`. Neither, both, or an unset variable exits `3`, as does an existing name without `--overwrite` or an invalid field. `--approve-family` alone adds the name up to its first `-`; `--approve-family FAMILY` adds that family (it must cover the name). Existing families stay. The summary shows the key source as `env:VAR` or `unused`.
+
+### Model options for init-demo and init-custom
+
+- `--profile NAME` (alias `--pipeline-profile`): the default profile for map, analyse, generate and author. For `built` runs it also backs the target unless `--target-model-profile` or `--model-id` says otherwise (`target_defaulted_to_pipeline`: true). Only the profile's `model` is read, never the key.
+- Per-stage overrides: `--map-profile`, `--stpa-profile` (analyse), `--generate-profile`, `--author-profile`. Each falls back to the pipeline profile.
+- `--target-model-profile NAME`: the model of the target agent under test, from `--profiles-file`, independent of the pipeline. It fills the Garak `target_name` unless `--model-id` is given. `--model-id` wins over any profile.
+- The JSON has `model_assignments` (`map`, `analyse`, `generate`, `author`, `target`, `target_defaulted_to_pipeline`), `models` (the model id of each) and `env_exports`: shell lines that export `POLICY_MAPPER_*` (map profile) and `OPENAI_BASE_URL`, `MODEL_ID`, `OPENAI_API_KEY` (target profile) from the profiles file without printing them. A note says when the target model differs from the pipeline model. `RUN.yaml` records `model_assignments` (names only).
 - `--profiles-file FILE` and `--stpa-profiles FILE` default to each other, so one of them is enough.
 - `--stpa-profile NAME` with no profiles file exits `2` before anything is written. So does a name the profiles file does not define.
 - `--approved-profiles FILE`, `--author-profile`, `--max-workers N`.
 
 Without an author profile or model id, `RUN.yaml` carries placeholders and the command exits `2`.
 
-`doctor --run-yaml RUN.yaml` takes tool commands (including `garak`) and the analyse `--profile`, `--profiles` and `--approved-profiles` from an existing run; a CLI flag wins. With a profile known, doctor parses `approved-profiles.toml` and reports `needs_input` if the profile is not one of the listed `families` (a family name matches itself and `<family>-...`).
+`doctor --run-yaml RUN.yaml` takes tool commands (including `garak`), the profiles of every job (from `args`, `author_profile` and `model_assignments`) and the profiles and approved-profiles files from an existing run; a CLI flag wins. Doctor checks that each named profile exists in the profiles file (`profile:map`, `profile:generate`, `profile:author`, `profile:target`) and that the analyse profile's family is approved. With a profile known, doctor parses `approved-profiles.toml` and reports `needs_input` if the profile is not one of the listed `families` (a family name matches itself and `<family>-...`).
 
 `doctor` reports environment variable names as set or unset. It never reads a value into its output.
 

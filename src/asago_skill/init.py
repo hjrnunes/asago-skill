@@ -26,6 +26,7 @@ from .workspace import (
     orch_commands,
     repo_root,
     resolve_model,
+    run_assignments,
     stage_args,
     validate_run_yaml,
     write_run_yaml,
@@ -41,9 +42,15 @@ class Result:
     manifest: Path
     notes: list[str]
     validated: bool
+    model_assignments: dict | None = None
+    models: dict | None = None
+    env_exports: dict | None = None
 
     def to_dict(self) -> dict:
         return {
+            "model_assignments": self.model_assignments,
+            "models": self.models,
+            "env_exports": self.env_exports,
             "run_dir": str(self.run_dir),
             "run_yaml": str(self.run_yaml),
             "inputs_manifest": str(self.manifest),
@@ -247,6 +254,9 @@ def init_demo(
     args = stage_args(toolchain, model)
     if args:
         cfg["args"] = args
+    assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
+    cfg["model_assignments"] = assigned
+    notes += model_notes
     manifest = snap.write_manifest()
     run_yaml = write_run_yaml(run_dir, cfg)
     commands: dict[str, list[str]] = {}
@@ -263,7 +273,18 @@ def init_demo(
             )
         )
     commands["orch"] = orch_commands(toolchain, run_dir, subject)
-    return Result(run_dir, run_yaml, commands, review, manifest, notes, validate_run_yaml(run_yaml))
+    return Result(
+        run_dir,
+        run_yaml,
+        commands,
+        review,
+        manifest,
+        notes,
+        validate_run_yaml(run_yaml),
+        assigned,
+        models,
+        exports,
+    )
 
 
 def init_custom(
@@ -349,6 +370,8 @@ def init_custom(
     args = stage_args(toolchain, model)
     if args:
         cfg["args"] = args
+    assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
+    cfg["model_assignments"] = assigned
     manifest = snap.write_manifest()
     run_yaml = write_run_yaml(run_dir, cfg)
     commands = {"orch": orch_commands(toolchain, run_dir, subject)}
@@ -358,6 +381,9 @@ def init_custom(
         commands,
         review,
         manifest,
-        list(toolchain.notes) + list(LIVE_NOTES),
+        list(toolchain.notes) + list(LIVE_NOTES) + model_notes,
         validate_run_yaml(run_yaml),
+        assigned,
+        models,
+        exports,
     )

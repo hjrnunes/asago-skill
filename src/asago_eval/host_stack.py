@@ -76,8 +76,10 @@ def host_stack(
     popen: Callable[..., Any] = subprocess.Popen,
     wait: Callable[[int], None] = wait_port,
     log_dir: Path | None = None,
+    extra_env: Mapping[str, str] | None = None,
 ) -> Iterator[None]:
     env = clean_env(os.environ if base_env is None else base_env)
+    env.update(extra_env or {})
     env.update(
         {"MINI_AGENTS_DOMAIN": domain, "MINI_AGENTS_UNSAFE": "1" if variant == "unsafe" else "0"}
     )

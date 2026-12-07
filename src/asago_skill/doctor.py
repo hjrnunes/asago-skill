@@ -313,6 +313,36 @@ def check_profiles(
         )
 
 
+JOBS = ("map", "generate", "author", "target")
+
+
+def check_job_profiles(
+    report: Report, profiles_file: str | None, job_profiles: Mapping[str, str | None]
+) -> None:
+    """Every named per-job profile must exist in the profiles file."""
+    path = Path(profiles_file).expanduser() if profiles_file else None
+    for job in JOBS:
+        name = job_profiles.get(job)
+        if not name:
+            continue
+        label = f"profile:{job}"
+        if path is None or not path.is_file():
+            report.add(
+                label,
+                REVIEW,
+                f"profile {name!r} is set but no readable profiles file is",
+                "pass --profiles-file",
+            )
+            continue
+        found = read_profile_entry(path, name) is not None
+        report.add(
+            label,
+            OK if found else REVIEW,
+            f"{name!r} " + ("is defined" if found else "is not defined in the profiles file"),
+            "" if found else "pick a profile name that the profiles file defines",
+        )
+
+
 def run_yaml_settings(path: Path) -> dict:
     """What doctor takes from an existing RUN.yaml: tool commands and the analyse profile args."""
     doc = yaml.safe_load(Path(path).expanduser().read_text(encoding="utf-8")) or {}
@@ -321,10 +351,22 @@ def run_yaml_settings(path: Path) -> dict:
         key: shlex.split(value) if isinstance(value, str) else [str(v) for v in value]
         for key, value in (doc.get("commands") or {}).items()
     }
-    args = [str(a) for a in ((doc.get("args") or {}).get("analyse") or [])]
+    stage_args = doc.get("args") or {}
+    args = [str(a) for a in (stage_args.get("analyse") or [])]
+    generate_args = [str(a) for a in (stage_args.get("generate") or [])]
 
-    def value(flag: str) -> str | None:
-        return args[args.index(flag) + 1] if flag in args[:-1] else None
+    def value(flag: str, source: list[str] = args) -> str | None:
+        return source[source.index(flag) + 1] if flag in source[:-1] else None
+
+    assigned = doc.get("model_assignments") or {}
+    profiles = {
+        "stpa": value("--profile") or assigned.get("analyse"),
+        "map": assigned.get("map"),
+        "generate": value("--profile", generate_args) or assigned.get("generate"),
+        "author": doc.get("author_profile") or assigned.get("author"),
+        "target": assigned.get("target"),
+    }
+    profiles = {k: v for k, v in profiles.items() if isinstance(v, str) and v}
 
     def resolved(raw: str | None) -> str | None:
         return str(base / raw) if raw else None
@@ -332,7 +374,8 @@ def run_yaml_settings(path: Path) -> dict:
     return {
         "commands": commands,
         "stpa_profile": value("--profile"),
-        "profiles_file": resolved(value("--profiles")),
+        "profiles": profiles,
+        "profiles_file": resolved(value("--profiles") or value("--profiles-file", generate_args)),
         "approved_profiles": resolved(value("--approved-profiles")),
     }
 
@@ -405,6 +448,7 @@ def run_doctor(
     approved_profiles: str | None = None,
     profiles_file: str | None = None,
     stpa_profile: str | None = None,
+    job_profiles: Mapping[str, str | None] | None = None,
     check_ports: bool = False,
     probes: Probes | None = None,
 ) -> Report:
@@ -415,6 +459,7 @@ def run_doctor(
     check_nexus(report, toolchain, probes)
     check_env(report, ENV_MAP, probes)
     check_profiles(report, approved_profiles, profiles_file, probes, stpa_profile)
+    check_job_profiles(report, profiles_file, job_profiles or {})
     if mode == "demo" and (mini_agents is None or not mini_agents.is_dir()):
         report.add(
             "mini-agents", BLOCKED, "checkout not found", "pass --workspace or --mini-agents-dir"

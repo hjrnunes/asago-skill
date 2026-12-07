@@ -224,7 +224,11 @@ class ModelArgs:
     author_profile: str | None = None
     profiles_file: str | None = None
     max_workers: int | None = None
-    profile: str | None = None
+    profile: str | None = None  # the pipeline profile (--profile / --pipeline-profile)
+    map_profile: str | None = None
+    generate_profile: str | None = None
+    target_model_profile: str | None = None
+    target_defaulted: bool = False
 
 
 def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
@@ -249,6 +253,23 @@ def profile_model(profiles_file: Path, name: str) -> str | None:
     return model if isinstance(model, str) and model else None
 
 
+def resolve_jobs(
+    pipeline: str | None,
+    stpa: str | None = None,
+    map_: str | None = None,
+    generate: str | None = None,
+    author: str | None = None,
+) -> dict[str, str | None]:
+    """The profile of each pipeline job. Each falls back to the pipeline profile; a lone
+    --stpa-profile still drives generate, as it did before per-stage profiles."""
+    return {
+        "map": map_ or pipeline,
+        "analyse": stpa or pipeline,
+        "generate": generate or pipeline or stpa,
+        "author": author or pipeline,
+    }
+
+
 def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, str | None]:
     """Apply the --profile shortcut and the profiles-file defaults, and fail fast.
 
@@ -256,25 +277,32 @@ def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, st
     run directory exists, so a bad setup cannot waste a long map stage.
     """
     out = ModelArgs(**vars(model))
-    if out.profile:
-        out.stpa_profile = out.stpa_profile or out.profile
-        out.author_profile = out.author_profile or out.profile
+    pipeline = out.profile
+    jobs = resolve_jobs(
+        pipeline, out.stpa_profile, out.map_profile, out.generate_profile, out.author_profile
+    )
+    out.map_profile, out.stpa_profile = jobs["map"], jobs["analyse"]
+    out.generate_profile, out.author_profile = jobs["generate"], jobs["author"]
     out.stpa_profiles = out.stpa_profiles or out.profiles_file
     out.profiles_file = out.profiles_file or out.stpa_profiles
-    if out.stpa_profile and not out.profiles_file:
+    needs_file = (out.stpa_profile, out.generate_profile, out.map_profile, out.target_model_profile)
+    if any(needs_file) and not out.profiles_file:
         raise NeedsInput(
-            "an analyse profile is named but no profiles file is: pass --profiles-file FILE "
-            "(or --stpa-profiles FILE). asago-stpa cannot read a profile without it."
+            "a model profile is named but no profiles file is: pass --profiles-file FILE "
+            "(or --stpa-profiles FILE). The stages cannot read a profile without it."
         )
-    if out.profiles_file and (out.stpa_profile or out.author_profile):
+    named = {*needs_file, out.author_profile} - {None}
+    if out.profiles_file and named:
         path = Path(out.profiles_file).expanduser()
         if not path.is_file():
             raise InputError(f"profiles file {path} is not a readable file")
-        for name in {out.stpa_profile, out.author_profile} - {None}:
+        for name in sorted(named):
             if read_profile_entry(path, name) is None:
                 raise NeedsInput(f"profile {name!r} is not defined in {path}")
-        if not model_id and out.profile:
-            model_id = profile_model(path, out.profile)
+        if not model_id:
+            source = out.target_model_profile or pipeline
+            model_id = profile_model(path, source) if source else None
+            out.target_defaulted = bool(model_id and not out.target_model_profile)
     return out, model_id
 
 
@@ -295,8 +323,8 @@ def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
     if analyse:
         args["analyse"] = analyse
     generate: list[str] = []
-    if model.stpa_profile:
-        generate += ["--profile", model.stpa_profile]
+    if model.generate_profile:
+        generate += ["--profile", model.generate_profile]
     if model.profiles_file:
         generate += ["--profiles-file", str(Path(model.profiles_file).expanduser().resolve())]
     if model.max_workers:
@@ -306,6 +334,28 @@ def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
     if model.profiles_file:
         args["author"] = ["--profiles-file", str(Path(model.profiles_file).expanduser().resolve())]
     return args
+
+
+def run_assignments(
+    model: ModelArgs, model_id: str | None, subject: str
+) -> tuple[dict, dict, dict[str, str], list[str]]:
+    """(model_assignments, models, env_exports, notes) of a resolved model selection."""
+    from .profiles import assignments, export_plan
+
+    target = model.target_model_profile or (model.profile if model.target_defaulted else None)
+    names = {
+        "map": model.map_profile,
+        "analyse": model.stpa_profile,
+        "generate": model.generate_profile,
+        "author": model.author_profile,
+        "target": target,
+    }
+    built = subject == "built"
+    assigned, models = assignments(
+        names, model_id, model.profiles_file, built=built, defaulted=model.target_defaulted
+    )
+    exports, notes = export_plan(assigned, models, model.profiles_file)
+    return assigned, models, exports, notes
 
 
 def write_run_yaml(run_dir: Path, cfg: dict) -> Path:
