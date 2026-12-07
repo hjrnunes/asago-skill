@@ -10,9 +10,11 @@ import re
 import shlex
 import shutil
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 
@@ -22,6 +24,71 @@ MATURITIES = ("pitch", "design", "production")
 PLACEHOLDER_PROFILE = "YOUR-AUTHOR-PROFILE"
 PLACEHOLDER_MODEL = "YOUR-MODEL-ID"
 DEFAULT_GENERATIONS = 2
+DEFAULT_MIMCP_PORT = 8000
+MIMCP_PORT_ENV = "MIMCP_PORT"
+
+
+def parse_port(value: object, label: str = "port") -> int:
+    try:
+        port = int(str(value).strip())
+    except ValueError:
+        raise InputError(f"{label} must be an integer from 1 to 65535") from None
+    if not 1 <= port <= 65535:
+        raise InputError(f"{label} must be an integer from 1 to 65535")
+    return port
+
+
+def resolve_mimcp_port(explicit: int | None, env: Mapping[str, str] | None = None) -> int:
+    """--mimcp-port, else $MIMCP_PORT, else 8000."""
+    if explicit is not None:
+        return parse_port(explicit, "--mimcp-port")
+    value = (os.environ if env is None else env).get(MIMCP_PORT_ENV)
+    return parse_port(value, f"${MIMCP_PORT_ENV}") if value else DEFAULT_MIMCP_PORT
+
+
+def mimcp_port_of_deployment(path: Path) -> int | None:
+    """The MiMCP port a garak deployment advertises (first MiMCP injector), or None."""
+    try:
+        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    injectors = ((doc.get("plugins") or {}).get("injectors") or {}) if isinstance(doc, dict) else {}
+    for inj in injectors.values():
+        for cfg in (inj or {}).values():
+            if isinstance(cfg, dict):
+                for key in ("advertised_base", "host"):
+                    value = cfg.get(key)
+                    port = urlsplit(value).port if isinstance(value, str) else None
+                    if port:
+                        return port
+    return None
+
+
+def sibling_runs(run_dir: Path, label: str) -> list[Path]:
+    """Other run directories beside `run_dir` for the same label (`<stamp>-<slug>` or `<slug>`)."""
+    wanted = slug(label)
+    parent = run_dir.parent
+    if not parent.is_dir():
+        return []
+    return sorted(
+        p
+        for p in parent.iterdir()
+        if p != run_dir
+        and p.is_dir()
+        and not p.is_symlink()
+        and (p.name == wanted or p.name.endswith(f"-{wanted}"))
+    )
+
+
+def clean_sibling_runs(siblings: list[Path]) -> list[Path]:
+    """Delete sibling run directories, only those that hold a RUN.yaml. Returns what went."""
+    removed = []
+    for path in siblings:
+        if (path / "RUN.yaml").is_file():
+            shutil.rmtree(path)
+            removed.append(path)
+    return removed
+
 
 # RUN.yaml `commands` key -> (repository folder, executable, fixed leading arguments)
 TOOLS: dict[str, tuple[str, str, tuple[str, ...]]] = {
@@ -231,19 +298,43 @@ class ModelArgs:
     target_defaulted: bool = False
 
 
-def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
-    """The mapping for profile `name`, or None. Accepts `NAME:` or `profiles: {NAME:}` files."""
+PROFILE_FIELDS_HINT = {"base_url", "model", "api_key"}
+
+
+def wrapped_profiles_problem(data: object, path: Path | str = "the profiles file") -> str | None:
+    """A diagnostic when profiles sit under a `profiles:` wrapper, else None.
+
+    asago-stpa and asago-scenario-generator read profiles as top-level YAML keys only, so a
+    wrapped file looks fine here and fails late in those tools.
+    """
+    nested = data.get("profiles") if isinstance(data, dict) else None
+    if not isinstance(nested, dict) or PROFILE_FIELDS_HINT & set(nested):
+        return None  # no wrapper, or a profile that happens to be named "profiles"
+    return (
+        f"{path} wraps its profiles under a top-level `profiles:` key; asago-stpa and "
+        "asago-scenario-generator require each profile as a top-level key. Fix: delete the "
+        "`profiles:` line and dedent its entries one level."
+    )
+
+
+def profiles_file_problem(profiles_file: Path | str) -> str | None:
+    """The wrapper diagnostic for a profiles file on disk (None when absent or unreadable)."""
     try:
         data = yaml.safe_load(Path(profiles_file).expanduser().read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         return None
-    if not isinstance(data, dict):
+    return wrapped_profiles_problem(data, profiles_file)
+
+
+def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
+    """The mapping for top-level profile `name`, or None. A `profiles:` wrapper is not read."""
+    try:
+        data = yaml.safe_load(Path(profiles_file).expanduser().read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
         return None
-    nested = data.get("profiles")
-    for table in (data, nested if isinstance(nested, dict) else {}):
-        if isinstance(table.get(name), dict):
-            return table[name]
-    return None
+    if not isinstance(data, dict) or wrapped_profiles_problem(data):
+        return None
+    return data[name] if isinstance(data.get(name), dict) else None
 
 
 def profile_model(profiles_file: Path, name: str) -> str | None:
@@ -296,6 +387,8 @@ def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, st
         path = Path(out.profiles_file).expanduser()
         if not path.is_file():
             raise InputError(f"profiles file {path} is not a readable file")
+        if problem := profiles_file_problem(path):
+            raise InputError(problem)
         for name in sorted(named):
             if read_profile_entry(path, name) is None:
                 raise NeedsInput(f"profile {name!r} is not defined in {path}")
@@ -386,6 +479,7 @@ def deployment_for(
     generations: int | None,
     model_id: str | None,
     host_stack: bool,
+    mimcp_port: int | None = None,
 ) -> list[str]:
     """Copy a garak deployment, adapting generations, model id and host-stack URLs.
 
@@ -397,19 +491,33 @@ def deployment_for(
         plugins["target_name"] = model_id
     if generations is not None:
         doc.setdefault("run", {})["generations"] = generations
-    if host_stack:
+    port = mimcp_port or DEFAULT_MIMCP_PORT
+    if host_stack or mimcp_port:
         for inj in (plugins.get("injectors") or {}).values():
             for cfg in (inj or {}).values():
                 if not isinstance(cfg, dict):
                     continue
-                if cfg.get("advertised_base"):
-                    cfg["advertised_base"] = "http://127.0.0.1:8000"
-                for surface in (cfg.get("surfaces") or {}).values():
-                    if isinstance(surface, dict) and surface.get("upstream"):
-                        surface["upstream"] = "http://127.0.0.1:9101/mcp"
+                for key in ("advertised_base", "host"):
+                    if not isinstance(cfg.get(key), str):
+                        continue
+                    cfg[key] = (
+                        f"http://127.0.0.1:{port}" if host_stack else _with_port(cfg[key], port)
+                    )
+                if host_stack:
+                    for surface in (cfg.get("surfaces") or {}).values():
+                        if isinstance(surface, dict) and surface.get("upstream"):
+                            surface["upstream"] = "http://127.0.0.1:9101/mcp"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     return [PLACEHOLDER_MODEL] if plugins.get("target_name") == PLACEHOLDER_MODEL else []
+
+
+def _with_port(url: str, port: int) -> str:
+    parts = urlsplit(url)
+    if not parts.hostname:
+        return url
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    return urlunsplit((parts.scheme, f"{host}:{port}", parts.path, parts.query, parts.fragment))
 
 
 def orch_commands(toolchain: Toolchain, run_dir: Path, subject: str) -> list[str]:

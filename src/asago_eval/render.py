@@ -86,6 +86,7 @@ def render_md(score: dict[str, Any]) -> str:
         f"- Exported: {f['export']['exported']}; capability gaps: {f['export']['capability_gap']['total']}; export errors: {f['export']['error']}",
     ]
     out += [f"  - {n}x {r}" for r, n in f["export"]["capability_gap"]["by_reason"].items()]
+    out += [f"- WARNING: {w}" for w in score.get("warnings", [])]
     out += ["", "## Invariant coverage (deterministic matches only)", ""]
     if inv["status"] != "scored":
         out.append(f"- Skipped: {inv['reason']}")

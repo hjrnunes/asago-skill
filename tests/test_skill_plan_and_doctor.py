@@ -253,7 +253,10 @@ def approved_file(tmp_path, families):
 
 def test_profile_must_be_a_listed_family(tmp_path, toolchain):
     profiles = tmp_path / "profiles.yaml"
-    profiles.write_text("fam-a-65k: {model: m, base_url: u, api_key: " + CANARY + "}\n")
+    profiles.write_text(
+        "fam-a-65k: {model: m, base_url: u, context_window: 65536, max_completion_tokens: 8192, "
+        "api_key: " + CANARY + "}\n"
+    )
     approved = approved_file(tmp_path, ["other"])
     report = doc.run_doctor(
         toolchain=toolchain,

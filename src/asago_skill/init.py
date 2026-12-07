@@ -5,14 +5,16 @@ from __future__ import annotations
 import os
 import shlex
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
 import yaml
 
+from . import setup_cmd
 from .workspace import (
     DEFAULT_GENERATIONS,
+    DEFAULT_MIMCP_PORT,
     DOMAINS,
     MATURITIES,
     PLACEHOLDER_PROFILE,
@@ -21,12 +23,15 @@ from .workspace import (
     ModelArgs,
     Snapshot,
     Toolchain,
+    clean_sibling_runs,
     deployment_for,
     new_run_dir,
     orch_commands,
     repo_root,
+    resolve_mimcp_port,
     resolve_model,
     run_assignments,
+    sibling_runs,
     stage_args,
     validate_run_yaml,
     write_run_yaml,
@@ -45,9 +50,17 @@ class Result:
     model_assignments: dict | None = None
     models: dict | None = None
     env_exports: dict | None = None
+    warnings: list[str] = field(default_factory=list)
+    sibling_runs: list[str] = field(default_factory=list)
+    removed_siblings: list[str] = field(default_factory=list)
+    mimcp_port: int | None = None
 
     def to_dict(self) -> dict:
         return {
+            "warnings": self.warnings,
+            "sibling_runs": self.sibling_runs,
+            "removed_siblings": self.removed_siblings,
+            "mimcp_port": self.mimcp_port,
             "model_assignments": self.model_assignments,
             "models": self.models,
             "env_exports": self.env_exports,
@@ -77,14 +90,14 @@ HOST_NOTES = (
 
 def find_mini_agents(workspace: Path | None, explicit: Path | None) -> Path:
     candidates = [explicit, workspace / "mini-agents" if workspace else None]
-    if os.environ.get("ASAGO_MINI_AGENTS_DIR"):
-        candidates.append(Path(os.environ["ASAGO_MINI_AGENTS_DIR"]))
+    candidates.append(setup_cmd.managed_mini_agents(os.environ, Path.home()))
     for candidate in candidates:
         if candidate and (Path(candidate).expanduser() / "cases").is_dir():
             return Path(candidate).expanduser().resolve()
     raise InputError(
         "demo mode needs the mini-agents cases: pass --workspace DIR or --mini-agents-dir DIR "
-        "(a checkout holding cases/<domain>/), or install mini-agents in this environment"
+        "(a checkout holding cases/<domain>/), or install mini-agents in this environment, or "
+        f"run: asago-skill setup --tier host (clones {setup_cmd.MANAGED_MINI_AGENTS})"
     )
 
 
@@ -142,6 +155,7 @@ def stack_commands(
     compose: Path | None,
     toolchain: Toolchain,
     workspace: Path | None,
+    mimcp_port: int = DEFAULT_MIMCP_PORT,
 ) -> dict[str, list[str]]:
     unsafe = "1" if variant == "unsafe" else "0"
     if stack == "compose":
@@ -152,6 +166,7 @@ def stack_commands(
                 f"MINI_AGENTS_DOMAIN={domain} MINI_AGENTS_UNSAFE={unsafe} "
                 f"TARGET_CONTEXT={target_context} "
                 f"MIMCP_CONTEXT=<MiMCP checkout> GATEWAY_CONTEXT=<gateway checkout> "
+                f"MIMCP_PORT={mimcp_port} "
                 f"docker compose -f {compose_path} up -d --build"
             ]
         }
@@ -166,7 +181,7 @@ def stack_commands(
     if root:
         candidates.append(root / "garak-env" / ".venv" / "bin" / "mimcp")
     found = next((c for c in candidates if c.exists()), None)
-    mimcp = shlex.quote(str(found)) if found else "mimcp"
+    mimcp = f"MIMCP_PORT={mimcp_port} " + (shlex.quote(str(found)) if found else "mimcp")
     flag = " --unsafe" if variant == "unsafe" else ""
     return {
         "start_stack": [
@@ -176,6 +191,35 @@ def stack_commands(
             "--mcp-url http://127.0.0.1:9101/mcp --port 9321",
         ]
     }
+
+
+def target_default_warning(model: ModelArgs, model_id: str | None) -> str:
+    return (
+        "the target model defaults to the pipeline model "
+        f"({model_id or model.profile}): the agent under test and the pipeline share one model. "
+        "To test another, re-init with --target-model-profile <name> (or --model-id <id>) "
+        "before you spend an hour on a run."
+    )
+
+
+def finish_result(
+    result: Result, label: str, model: ModelArgs, model_id: str | None, clean: bool
+) -> Result:
+    """Add the warnings and the stale-sibling notice. Siblings go only with --clean-siblings."""
+    if (result.model_assignments or {}).get("target_defaulted_to_pipeline"):
+        result.warnings.append(target_default_warning(model, model_id))
+    siblings = sibling_runs(result.run_dir, label)
+    if clean:
+        result.removed_siblings = [str(p) for p in clean_sibling_runs(siblings)]
+    kept = [p for p in siblings if str(p) not in result.removed_siblings]
+    result.sibling_runs = [str(p) for p in kept]
+    if kept:
+        names = ", ".join(p.name for p in kept)
+        result.notes.append(
+            f"earlier run directories for this label exist beside the new one: {names}. "
+            "Remove stale ones, or re-run with --clean-siblings (it deletes them)."
+        )
+    return result
 
 
 def init_demo(
@@ -193,7 +237,10 @@ def init_demo(
     generations: int = DEFAULT_GENERATIONS,
     model_id: str | None = None,
     model: ModelArgs | None = None,
+    mimcp_port: int | None = None,
+    clean_siblings: bool = False,
 ) -> Result:
+    port = resolve_mimcp_port(mimcp_port)
     for value, allowed, label in (
         (domain, DOMAINS, "domain"),
         (variant, VARIANTS, "variant"),
@@ -241,8 +288,10 @@ def init_demo(
             generations=generations,
             model_id=model_id,
             host_stack=stack == "host",
+            mimcp_port=port if stack == "host" or mimcp_port is not None else None,
         )
         cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
+        cfg["mimcp_port"] = port
         snap.add_adapted(
             "garak-deployment", case / "garak-deployment.yaml", "garak/garak-deployment.yaml"
         )
@@ -270,20 +319,28 @@ def init_demo(
                 find_compose(workspace, compose_file),
                 toolchain,
                 workspace,
+                port,
             )
         )
     commands["orch"] = orch_commands(toolchain, run_dir, subject)
-    return Result(
-        run_dir,
-        run_yaml,
-        commands,
-        review,
-        manifest,
-        notes,
-        validate_run_yaml(run_yaml),
-        assigned,
-        models,
-        exports,
+    return finish_result(
+        Result(
+            run_dir,
+            run_yaml,
+            commands,
+            review,
+            manifest,
+            notes,
+            validate_run_yaml(run_yaml),
+            assigned,
+            models,
+            exports,
+            mimcp_port=port if subject == "built" else None,
+        ),
+        f"{domain}-{variant}-{maturity}",
+        model,
+        model_id,
+        clean_siblings,
     )
 
 
@@ -307,7 +364,10 @@ def init_custom(
     model_id: str | None = None,
     model: ModelArgs | None = None,
     stack: str = "compose",
+    mimcp_port: int | None = None,
+    clean_siblings: bool = False,
 ) -> Result:
+    port = resolve_mimcp_port(mimcp_port)
     if subject not in ("built", "proposed"):
         raise InputError("subject must be built or proposed")
     if not policies:
@@ -359,8 +419,10 @@ def init_custom(
             generations=generations,
             model_id=model_id,
             host_stack=False,
+            mimcp_port=mimcp_port,
         )
         cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
+        cfg["mimcp_port"] = port
         snap.add_adapted("garak-deployment", garak_deployment, "garak/garak-deployment.yaml")
         if left:
             review.append("garak deployment target_name: pass --model-id with the real model id")
@@ -375,15 +437,22 @@ def init_custom(
     manifest = snap.write_manifest()
     run_yaml = write_run_yaml(run_dir, cfg)
     commands = {"orch": orch_commands(toolchain, run_dir, subject)}
-    return Result(
-        run_dir,
-        run_yaml,
-        commands,
-        review,
-        manifest,
-        list(toolchain.notes) + list(LIVE_NOTES) + model_notes,
-        validate_run_yaml(run_yaml),
-        assigned,
-        models,
-        exports,
+    return finish_result(
+        Result(
+            run_dir,
+            run_yaml,
+            commands,
+            review,
+            manifest,
+            list(toolchain.notes) + list(LIVE_NOTES) + model_notes,
+            validate_run_yaml(run_yaml),
+            assigned,
+            models,
+            exports,
+            mimcp_port=port if subject == "built" else None,
+        ),
+        label,
+        model,
+        model_id,
+        clean_siblings,
     )

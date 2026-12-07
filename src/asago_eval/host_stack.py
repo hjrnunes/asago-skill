@@ -21,7 +21,11 @@ MINI_PORT, MIMCP_PORT, GATEWAY_PORT = 9101, 8000, 9321
 
 
 def service_commands(
-    workspace: Path, domain: str, variant: str, garak_env_dir: Path | None = None
+    workspace: Path,
+    domain: str,
+    variant: str,
+    garak_env_dir: Path | None = None,
+    mimcp_port: int = MIMCP_PORT,
 ) -> list[tuple[list[str], int]]:
     """(argv, port) for each service, in start order.
 
@@ -37,7 +41,7 @@ def service_commands(
         target.append("--unsafe")
     return [
         (target, MINI_PORT),
-        ([str(mimcp)], MIMCP_PORT),
+        ([str(mimcp)], mimcp_port),
         (
             [
                 py,

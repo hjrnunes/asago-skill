@@ -147,7 +147,12 @@ HOST_REWRITES = (
 
 
 def rewrite_garak_deployment(
-    text: str, *, host: bool = False, model_id: str | None = None, generations: int | None = None
+    text: str,
+    *,
+    host: bool = False,
+    model_id: str | None = None,
+    generations: int | None = None,
+    mimcp_port: int = 8000,
 ) -> str:
     """Set the model and generation count; on a host stack point service names at loopback."""
     doc = yaml.safe_load(text) or {}
@@ -158,7 +163,7 @@ def rewrite_garak_deployment(
     out = yaml.safe_dump(doc, sort_keys=False)
     if host:
         for old, new in HOST_REWRITES:
-            out = out.replace(old, new)
+            out = out.replace(old, new.replace(":8000", f":{mimcp_port}"))
     return out
 
 
@@ -171,11 +176,16 @@ def write_run_dir(
     host: bool = False,
     model_id: str | None = None,
     generations: int | None = None,
+    mimcp_port: int = 8000,
 ) -> Path:
     run_dir.mkdir(parents=True, exist_ok=True)
     source = mini_agents_dir / "cases" / domain / "garak-deployment.yaml"
     deployment = rewrite_garak_deployment(
-        source.read_text(encoding="utf-8"), host=host, model_id=model_id, generations=generations
+        source.read_text(encoding="utf-8"),
+        host=host,
+        model_id=model_id,
+        generations=generations,
+        mimcp_port=mimcp_port,
     )
     (run_dir / "garak-deployment.yaml").write_text(deployment, encoding="utf-8")
     path = run_dir / "RUN.yaml"

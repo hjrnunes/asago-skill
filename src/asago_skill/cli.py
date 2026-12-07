@@ -1,5 +1,5 @@
-"""asago-skill: plan, doctor, discover-models, configure-profile, init-demo, init-custom,
-scaffold-mcp.
+"""asago-skill: plan, doctor, setup, discover-models, configure-profile, export-env, init-demo,
+init-custom, scaffold-mcp.
 
 Every command prints readable text, then one JSON summary on the last stdout line
 (--json prints only that line). Exit codes: 0 done, 2 needs your review or input,
@@ -19,19 +19,28 @@ from typer.core import TyperCommand
 
 from . import doctor as doctor_mod
 from . import init as init_mod
-from . import mcp_scaffold, plan, profiles
+from . import mcp_scaffold, plan, profiles, setup_cmd
 from .workspace import (
     DEFAULT_GENERATIONS,
     InputError,
     ModelArgs,
     NeedsInput,
     repo_root,
+    resolve_mimcp_port,
     resolve_toolchain,
 )
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 
 JsonOpt = typer.Option(False, "--json", help="Print only the JSON summary.")
+MimcpPortOpt = typer.Option(
+    None, "--mimcp-port", help="MiMCP port (default: $MIMCP_PORT, else 8000)."
+)
+CleanSiblingsOpt = typer.Option(
+    False,
+    "--clean-siblings",
+    help="Delete earlier run directories of the same label beside the new one (never implicit).",
+)
 WorkspaceOpt = typer.Option(None, "--workspace", help="Use <DIR>/<repo>/.venv/bin/* tools.")
 
 
@@ -116,7 +125,10 @@ def doctor_cmd(
     run_yaml: Path | None = typer.Option(
         None, "--run-yaml", help="Read commands, profiles and profile files from a RUN.yaml."
     ),
-    check_ports: bool = typer.Option(False, "--check-ports", help="Probe :9321, :8000 and :9101."),
+    check_ports: bool = typer.Option(
+        False, "--check-ports", help="Probe the gateway :9321, MiMCP (:8000 by default), :9101."
+    ),
+    mimcp_port: int | None = MimcpPortOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Check tools, Garak plugins, the stack, env var names and approved profiles."""
@@ -135,6 +147,8 @@ def doctor_cmd(
         }
         profiles = profiles_file
         approved = approved_profiles
+        run_port = None
+        defaulted = False
         if run_yaml:
             settings = doctor_mod.run_yaml_settings(run_yaml)
             for key, value in settings["commands"].items():
@@ -145,6 +159,8 @@ def doctor_cmd(
             jobs = {job: jobs[job] or found.get(job) for job in jobs}
             profiles = profiles or settings["profiles_file"]
             approved = approved or settings["approved_profiles"]
+            run_port = settings["mimcp_port"]
+            defaulted = settings["target_defaulted"]
         root = repo_root()
         try:
             assets = init_mod.resolve_demo_assets(workspace, mini_agents_dir)
@@ -163,6 +179,9 @@ def doctor_cmd(
             stpa_profile=profile_name,
             job_profiles=jobs,
             check_ports=check_ports,
+            mimcp_port=resolve_mimcp_port(mimcp_port, {}) if mimcp_port else None,
+            run_yaml_mimcp_port=run_port,
+            target_defaulted=defaulted,
         )
         summary = report.to_dict()
         marks = {
@@ -234,6 +253,8 @@ def _finish(command: str, result: init_mod.Result, json_only: bool, extra: dict)
         )
     for job, cmd in (result.env_exports or {}).items():
         lines += [f"export the {job} model (prints nothing):", f"  {cmd}"]
+    lines += [f"WARNING: {w}" for w in result.warnings]
+    lines += [f"removed stale run directory: {p}" for p in result.removed_siblings]
     lines += [f"note: {n}" for n in result.notes]
     lines += [f"REVIEW: {r}" for r in result.needs_review]
     _emit(lines, summary, json_only)
@@ -275,6 +296,8 @@ def init_demo_cmd(
     ),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
+    mimcp_port: int | None = MimcpPortOpt,
+    clean_siblings: bool = CleanSiblingsOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Create an isolated run directory and RUN.yaml for a bundled mini-agents case."""
@@ -309,6 +332,8 @@ def init_demo_cmd(
                 generate_profile,
                 target_model_profile,
             ),
+            mimcp_port=mimcp_port,
+            clean_siblings=clean_siblings,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
 
@@ -355,6 +380,8 @@ def init_custom_cmd(
     ),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
+    mimcp_port: int | None = MimcpPortOpt,
+    clean_siblings: bool = CleanSiblingsOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Snapshot your own inputs (with SHA-256) into a fresh run directory and write RUN.yaml."""
@@ -391,6 +418,8 @@ def init_custom_cmd(
                 generate_profile,
                 target_model_profile,
             ),
+            mimcp_port=mimcp_port,
+            clean_siblings=clean_siblings,
         )
         return _finish("init-custom", result, json_only, {"subject": subject})
 
@@ -448,8 +477,17 @@ def configure_profile_cmd(
     no_api_key: bool = typer.Option(
         False, "--no-api-key", help="The endpoint needs no key (writes 'unused')."
     ),
-    context_window: int | None = typer.Option(None, "--context-window"),
-    max_completion_tokens: int | None = typer.Option(None, "--max-completion-tokens"),
+    context_window: int | None = typer.Option(
+        None,
+        "--context-window",
+        help="Model context window in tokens. Set it for pipeline profiles: without it the "
+        "artifact generator assumes 32768 and drops scenarios (prompt_overflow, exported: 0).",
+    ),
+    max_completion_tokens: int | None = typer.Option(
+        None,
+        "--max-completion-tokens",
+        help="Output token cap. Set it with --context-window for pipeline profiles.",
+    ),
     profiles_file: Path = typer.Option(profiles.DEFAULT_PROFILES, "--profiles-file"),
     approve_family: str | None = typer.Option(
         None,
@@ -481,10 +519,62 @@ def configure_profile_cmd(
             home=Path.home(),
         )
         lines = [
-            f"{k}: {v}" for k, v in result.items() if k not in ("command", "status", "exit_code")
+            f"{k}: {v}"
+            for k, v in result.items()
+            if k not in ("command", "status", "exit_code", "warnings")
         ]
+        lines += [f"WARNING: {w}" for w in result["warnings"]]
         _emit(lines, result, json_only)
         return 0
+
+    _guard(run)
+
+
+@app.command("export-env")
+def export_env_cmd(
+    profiles_file: Path = typer.Option(..., "--profiles-file"),
+    profile: str = typer.Option(..., "--profile", help="Profile name (a top-level key)."),
+    target: str = typer.Option(..., "--for", help="target (OPENAI_*, MODEL_ID) or map."),
+) -> None:
+    """Print `export` lines for a profile. Use: eval "$(asago-skill export-env ...)".
+
+    The lines carry the key, so stdout is for `eval` only. Nothing is written to a summary.
+    """
+    try:
+        lines = profiles.export_env_lines(profiles_file, profile, target)
+    except InputError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(3) from exc
+    typer.echo("\n".join(lines))
+
+
+@app.command("setup")
+def setup_cmd_cmd(
+    tier: list[str] = typer.Option(
+        [], "--tier", help="light (helpers), stack (pipeline), garak (Garak+MiMCP), host (gateway)."
+    ),
+    full: bool = typer.Option(False, "--full", help="stack, garak and host."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the steps and run nothing."),
+    json_only: bool = JsonOpt,
+) -> None:
+    """Install the tiers with the exact pinned commands. Safe to re-run."""
+
+    def run() -> int:
+        tiers = list(setup_cmd.FULL) if full else tier
+        if not tiers:
+            raise InputError("pass --tier light|stack|garak|host (repeatable) or --full")
+        for t in tiers:
+            _choice(t, setup_cmd.TIERS, "tier")
+        printed: list[str] = []
+        summary = setup_cmd.run_setup(
+            tiers,
+            env=os.environ,
+            home=Path.home(),
+            dry_run=dry_run,
+            emit=(lambda s: printed.append(s)) if json_only else typer.echo,
+        )
+        _emit([f"setup: {summary['status']}"], summary, json_only)
+        return summary["exit_code"]
 
     _guard(run)
 

@@ -20,7 +20,7 @@ Writes `eval-score.json` and `eval-score.md` to `--out` (default: the run direct
 ```
 asago-eval run [--domain miniinstalments|ministays|miniclinic|all] [--variants unsafe|safe|both]
                [--maturity pitch|design|production] [--out-root DIR] [--workspace DIR]
-               [--mini-agents-dir DIR] [--risk-keys-dir DIR] [--profile P | --pipeline-profile P]
+               [--mini-agents-dir DIR] [--risk-keys-dir DIR] [--mimcp-port N] [--profile P | --pipeline-profile P]
                [--map-profile P] [--stpa-profile P] [--generate-profile P] [--author-profile P]
                [--target-model-profile P] [--profiles-file FILE]
                [--approved-profiles FILE] [--garak-cmd CMD]

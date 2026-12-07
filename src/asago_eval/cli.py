@@ -19,7 +19,7 @@ from asago_eval.paired import run_paired
 from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
 from asago_skill import profiles as skill_profiles
-from asago_skill.workspace import InputError, resolve_jobs
+from asago_skill.workspace import InputError, resolve_jobs, resolve_mimcp_port
 
 app = typer.Typer(add_completion=False, help="Blind runner and deterministic gold-set scorer.")
 Domain = Enum("Domain", {d: d for d in DOMAINS}, type=str)
@@ -104,6 +104,7 @@ def score(
             "domain": dom,
             "variant": sc["variant"],
             "headline": headline(sc),
+            "warnings": sc["warnings"],
         },
         json_only,
     )
@@ -145,14 +146,15 @@ def _stack_factory(
     ws: Path | None,
     root: Path,
     target_env: dict[str, str] | None = None,
+    mimcp_port: int = 8000,
 ):
     if manage and ws is not None:
         return lambda dom, var: host_stack(
-            service_commands(ws, dom, var),
+            service_commands(ws, dom, var, mimcp_port=mimcp_port),
             dom,
             var,
             log_dir=root / "stack-logs",
-            extra_env=target_env,
+            extra_env={**(target_env or {}), "MIMCP_PORT": str(mimcp_port)},
         )
     if hook:
 
@@ -161,6 +163,7 @@ def _stack_factory(
             extra = {
                 "MINI_AGENTS_DOMAIN": dom,
                 "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0",
+                "MIMCP_PORT": str(mimcp_port),
             }
             br.launch(shlex.split(hook), root, extra={**extra, **(target_env or {})})
             yield
@@ -187,7 +190,7 @@ def _score_paired(
                 None,
                 None,
             )
-            entry |= {"score": str(jp), "headline": headline(sc)}
+            entry |= {"score": str(jp), "headline": headline(sc), "warnings": sc["warnings"]}
             if var != "shared":
                 scored.append(sc)
         except (OSError, ValueError) as exc:
@@ -328,6 +331,9 @@ def run(
         str | None,
         typer.Option(help="With --paired: command run before each variant (env: MINI_AGENTS_*)."),
     ] = None,
+    mimcp_port: Annotated[
+        int | None, typer.Option(help="MiMCP port (default: $MIMCP_PORT, else 8000).")
+    ] = None,
     label: Annotated[str | None, typer.Option()] = None,
     json_only: JsonOpt = False,
 ) -> None:
@@ -343,6 +349,10 @@ def run(
     vs = ("unsafe", "safe") if variants.value == "both" else (variants.value,)
     tag = label or time.strftime("%Y-%m-%d-%H%M%S")
     host = br.resolve_stack(stack.value) == "host"
+    try:
+        port = resolve_mimcp_port(mimcp_port)
+    except InputError as exc:
+        raise _fail(str(exc), 3, json_only) from exc
     jobs = resolve_jobs(profile, stpa_profile, map_profile, generate_profile, author_profile)
     try:
         map_env, target_env, model, defaulted = _model_env(
@@ -350,6 +360,12 @@ def run(
         )
     except InputError as exc:
         raise _fail(str(exc), 3, json_only) from exc
+    if defaulted:
+        typer.echo(
+            "WARNING: the target model defaults to the pipeline model; pass "
+            "--target-model-profile <name> (or --model-id <id>) to test another.",
+            err=True,
+        )
     assignments, models = skill_profiles.assignments(
         {**jobs, "target": target_model_profile or (profile if defaulted else None)},
         model,
@@ -384,9 +400,14 @@ def run(
                 "garak_cmd": garak_cmd,
                 "nexus_base_dir": nexus_base_dir,
             }
-            deployment = {"host": host, "model_id": model, "generations": generations}
+            deployment = {
+                "host": host,
+                "model_id": model,
+                "generations": generations,
+                "mimcp_port": port,
+            }
             factory = _stack_factory(
-                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env
+                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env, port
             )
             try:
                 res = run_paired(
@@ -427,7 +448,16 @@ def run(
                 garak_cmd=garak_cmd,
                 nexus_base_dir=nexus_base_dir,
             )
-            br.write_run_dir(rd, cfg, mini, dom, host=host, model_id=model, generations=generations)
+            br.write_run_dir(
+                rd,
+                cfg,
+                mini,
+                dom,
+                host=host,
+                model_id=model,
+                generations=generations,
+                mimcp_port=port,
+            )
             extra = {
                 "MINI_AGENTS_DOMAIN": dom,
                 "MINI_AGENTS_UNSAFE": "1" if var == "unsafe" else "0",
@@ -445,7 +475,7 @@ def run(
             }
             try:
                 sc, jp = _score_and_write(rd, dom, var, keys, mini, None, None)
-                entry |= {"score": str(jp), "headline": headline(sc)}
+                entry |= {"score": str(jp), "headline": headline(sc), "warnings": sc["warnings"]}
             except (OSError, ValueError) as exc:
                 entry["score_error"] = str(exc)
             results.append(entry)
@@ -457,6 +487,7 @@ def run(
             f"{r['domain']}/{r['variant']}: orch exit {r['orch_exit']}"
             + (" (analyse refused)" if r["refused"] else "")
             + f", {r.get('score', r.get('score_error'))}"
+            + "".join(f"\n  WARNING: {w}" for w in r.get("warnings", []))
             for r in results
         ],
         {

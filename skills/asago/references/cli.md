@@ -21,20 +21,26 @@ asago-skill doctor [--run-yaml RUN.yaml] [--pipeline-profile NAME] [--map-profil
                    [--generate-profile N] [--author-profile N] [--target-model-profile N]
                    [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
                    [--stack {auto|compose|host}] [--check-ports] [--mini-agents-dir DIR]
-                   [--approved-profiles FILE] [--profiles-file FILE]
+                   [--approved-profiles FILE] [--profiles-file FILE] [--mimcp-port N]
                    [--garak-cmd CMD] [--garak-pythonpath PATH]
+asago-skill setup (--full | --tier {light|stack|garak|host}...) [--dry-run]
+asago-skill export-env --profiles-file FILE --profile NAME --for {target|map}   # use with eval
 asago-skill init-demo --domain {miniinstalments|ministays|miniclinic}
                    [--variant {unsafe|safe}] [--maturity {pitch|design|production}]
                    [--subject {built|proposed}] [--stack {auto|compose|host}]
                    [--generations N] [--model-id ID] [--out-dir DIR] [--workspace DIR]
+                   [--mimcp-port N] [--clean-siblings]
 asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case FILE
                    [--supporting FILE...] [--tools FILE] [--tools-completeness {complete|partial}]
                    [--target-profile F --runtime-contract F --garak-deployment F]
                    [--target-observations F] [--target-name NAME] [--out-dir DIR]
+                   [--mimcp-port N] [--clean-siblings]
 asago-skill scaffold-mcp --url URL --out DIR
 ```
 
 Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a new, empty run directory; default `~/.asago/runs/<stamp>-<label>`), `scaffold-mcp` takes `--out`, and `asago-orch` takes `--out RUN`. `plan` takes its flags directly and writes nothing; `init-demo` writes `RUN.yaml`, which holds the resolved `garak` command.
+
+`export-env` is the one command whose output carries the key: it prints POSIX-quoted `export` lines for `eval`, writes no JSON line, and reports errors on stderr (exit `3`). `setup` prints progress per step and ends with the JSON summary. `init-*` and `doctor` print `WARNING:` lines (also in `warnings`) when the target model defaults to the pipeline model, and `init-*` lists `sibling_runs`.
 
 ### discover-models and configure-profile
 

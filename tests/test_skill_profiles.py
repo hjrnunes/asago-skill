@@ -301,12 +301,15 @@ def test_configure_refuses_overwrite_and_keeps_other_profiles(home, monkeypatch)
     assert data["fam-a"]["api_key"] == FILE_SECRETS[0]
 
 
-def test_configure_updates_a_nested_profiles_file(home, monkeypatch):
+def test_configure_refuses_a_profiles_wrapper_and_leaves_the_file(home, monkeypatch):
     monkeypatch.setenv("MY_KEY", SECRETS["MY_KEY"])
     path = home / "p.yaml"
-    path.write_text(yaml.safe_dump({"profiles": {"old": {"model": "m"}}}))
-    assert configure("--profiles-file", str(path)).exit_code == 0
-    assert set(yaml.safe_load(path.read_text())["profiles"]) == {"old", "fam-new-65k"}
+    text = yaml.safe_dump({"profiles": {"old": {"model": "m"}}})
+    path.write_text(text)
+    result = configure("--profiles-file", str(path))
+    assert result.exit_code == 3
+    assert "top-level" in last_json(result.output)["error"]
+    assert path.read_text() == text
 
 
 @pytest.mark.parametrize(
@@ -444,8 +447,8 @@ def test_init_custom_per_stage_profiles_and_target_model(home, tmp_path):
     deployment = yaml.safe_load(Path(cfg["garak"]["deployment"]).read_text())
     assert deployment["plugins"]["target_name"] == "model-o"
     assert set(out["env_exports"]) == {"map", "target"}
-    assert "POLICY_MAPPER_API_KEY" in out["env_exports"]["map"]
-    assert "other" in out["env_exports"]["map"] and "OPENAI_API_KEY" in out["env_exports"]["target"]
+    assert "export-env" in out["env_exports"]["map"] and "--for map" in out["env_exports"]["map"]
+    assert "other" in out["env_exports"]["map"] and "--for target" in out["env_exports"]["target"]
     assert any("differs from the pipeline" in n for n in out["notes"])
 
 
@@ -521,7 +524,7 @@ def test_unknown_or_unfiled_profile_exits_2_before_writing(home, tmp_path):
 
 def test_export_command_loads_the_profile_without_echo(tmp_path):
     pf = write_profiles(tmp_path / "profiles.yaml")
-    cmd = prof.export_command(pf, "fam-a", prof.MAP_VARS)
+    cmd = prof.export_command(pf, "fam-a", "map")
     script = f'{cmd}\nenv | grep -c "^POLICY_MAPPER_" ; echo "$POLICY_MAPPER_MODEL"'
     import subprocess
 

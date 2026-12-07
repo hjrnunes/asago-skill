@@ -12,6 +12,7 @@ import math
 import os
 import re
 import shlex
+import sys
 import tempfile
 import tomllib
 import urllib.request
@@ -23,7 +24,12 @@ from urllib.parse import urlsplit, urlunsplit
 import yaml
 
 from .doctor import approved_families, family_approved
-from .workspace import InputError, read_profile_entry
+from .workspace import (
+    InputError,
+    profiles_file_problem,
+    read_profile_entry,
+    wrapped_profiles_problem,
+)
 
 UNUSED_KEY = "unused"
 DERIVE_FAMILY = "@derive"
@@ -158,7 +164,8 @@ def url_problem(url: str) -> str | None:
 
 
 def load_profile_table(path: Path) -> dict[str, dict] | None:
-    """The profiles of a YAML file (top level or under `profiles:`), or None if unreadable."""
+    """The top-level profiles of a YAML file, or None if unreadable. A `profiles:` wrapper
+    yields none: see `wrapped_profiles_problem`."""
     try:
         data = yaml.safe_load(Path(path).expanduser().read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
@@ -167,9 +174,9 @@ def load_profile_table(path: Path) -> dict[str, dict] | None:
         return {}
     if not isinstance(data, dict):
         return None
-    nested = data.get("profiles")
-    table = nested if isinstance(nested, dict) else data
-    return {str(k): v for k, v in table.items() if isinstance(v, dict)}
+    if wrapped_profiles_problem(data):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, dict)}
 
 
 def profile_summary(
@@ -414,7 +421,10 @@ def discover(
         if resolved not in paths:
             paths.append(resolved)
     existing: list[dict] = []
+    invalid_files: list[dict] = []
     for path in paths:
+        if path.is_file() and (problem := profiles_file_problem(path)):
+            invalid_files.append({"file": str(path), "problem": problem})
         table = load_profile_table(path) if path.is_file() else None
         for name, entry in (table or {}).items():
             existing.append(profile_summary(name, entry, path, families))
@@ -427,6 +437,7 @@ def discover(
         "status": "ok",
         "exit_code": 0,
         "existing_profiles": existing,
+        "invalid_profile_files": invalid_files,
         "harness_candidates": candidates,
         "profile_files_checked": [str(p) for p in paths],
         "approved_profiles": {
@@ -454,6 +465,7 @@ def discover_lines(result: dict) -> list[str]:
         )
     if not result["existing_profiles"]:
         lines.append("  (none)")
+    lines += [f"INVALID profiles file: {i['problem']}" for i in result["invalid_profile_files"]]
     lines.append("harness and environment candidates (names only, no secrets):")
     for c in result["harness_candidates"]:
         key = f" key_env={c['api_key_env']}" if c["api_key_env"] else ""
@@ -559,6 +571,37 @@ def validate_new_profile(name: str, entry: Mapping[str, Any]) -> None:
         raise InputError("profile is not valid: " + "; ".join(problems))
 
 
+LIMIT_FIELDS = ("context_window", "max_completion_tokens")
+
+
+def limit_warnings(name: str, entry: Mapping[str, Any]) -> list[str]:
+    """Warn about missing token limits: asago-artifact-generator then assumes a 32768 window."""
+    missing = [f for f in LIMIT_FIELDS if entry.get(f) is None]
+    if not missing:
+        return []
+    return [
+        f"profile {name!r} has no {' or '.join(missing)}: the artifact generator falls back to "
+        "context_window=32768 and drops scenarios with prompt_overflow on long-context models "
+        "(exported: 0). Re-run with --overwrite --context-window N --max-completion-tokens M."
+    ]
+
+
+def limits_fix(name: str, entry: Mapping[str, Any], profiles_file: str | Path | None) -> str:
+    """The configure-profile line that sets both limits. Names and non-secret values only."""
+    parts = ["asago-skill configure-profile --overwrite", f"--name {shlex.quote(name)}"]
+    if url := safe_url(entry.get("base_url")):
+        parts.append(f"--base-url {shlex.quote(url)}")
+    if isinstance(entry.get("model"), str):
+        parts.append(f"--model {shlex.quote(entry['model'])}")
+    parts.append("--api-key-env <KEY_VAR>")
+    if profiles_file:
+        parts.append(f"--profiles-file {shlex.quote(str(profiles_file))}")
+    cw, mt = (entry.get(f) for f in LIMIT_FIELDS)
+    parts.append(f"--context-window {cw if cw is not None else '<N>'}")
+    parts.append(f"--max-completion-tokens {mt if mt is not None else '<M>'}")
+    return " ".join(parts)
+
+
 def configure_profile(
     *,
     name: str,
@@ -608,8 +651,10 @@ def configure_profile(
             loaded = {}
         if not isinstance(loaded, dict):
             raise InputError(f"{path} is not a mapping of profiles; it was not changed")
+        if problem := wrapped_profiles_problem(loaded, path):
+            raise InputError(f"{problem} It was not changed.")
         data = loaded
-    table = data["profiles"] if isinstance(data.get("profiles"), dict) else data
+    table = data
     if name in table and not overwrite:
         raise InputError(
             f"profile {name!r} already exists in {path}; pass --overwrite to replace it"
@@ -623,6 +668,7 @@ def configure_profile(
     table[name] = entry
     atomic_write(path, yaml.safe_dump(data, sort_keys=False))
     added = add_family(approved_path, family) if family else False
+    warnings = limit_warnings(name, entry)
     return {
         "command": "configure-profile",
         "status": "ok",
@@ -637,6 +683,7 @@ def configure_profile(
         "approved_family": family,
         "family_added": added,
         "api_key_source": f"env:{api_key_env}" if api_key_env else "unused",
+        "warnings": warnings,
     }
 
 
@@ -645,21 +692,41 @@ def configure_profile(
 MAP_VARS = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_KEY")
 TARGET_VARS = ("OPENAI_BASE_URL", "MODEL_ID", "OPENAI_API_KEY")
 _FIELDS = ("base_url", "model", "api_key")
-_EXPORT_PY = (
-    "import yaml,shlex,sys;d=yaml.safe_load(open(sys.argv[1]));p=d.get('profiles',d)[sys.argv[2]];"
-    "[print('export %s=%s'%(v,shlex.quote(str(p[k])))) for k,v in zip("
-    + repr(_FIELDS)
-    + ",sys.argv[3:])]"
-)
+EXPORT_TARGETS = {"map": MAP_VARS, "target": TARGET_VARS}
 
 
-def export_command(profiles_file: str | Path, name: str, variables: tuple[str, ...]) -> str:
+def skill_command() -> str:
+    """How a shell line should call asago-skill: the console script next to this Python."""
+    script = Path(sys.executable).parent / "asago-skill"
+    return shlex.quote(str(script)) if script.exists() else "asago-skill"
+
+
+def export_command(profiles_file: str | Path, name: str, kind: str) -> str:
     """A shell line that exports a profile into environment variables without printing them."""
     path = Path(profiles_file).expanduser().resolve()
     return (
-        f'eval "$(python3 -c {shlex.quote(_EXPORT_PY)} {shlex.quote(str(path))} '
-        f'{shlex.quote(name)} {" ".join(variables)})"'
+        f'eval "$({skill_command()} export-env --profiles-file {shlex.quote(str(path))} '
+        f'--profile {shlex.quote(name)} --for {kind})"'
     )
+
+
+def export_env_lines(profiles_file: str | Path, name: str, kind: str) -> list[str]:
+    """POSIX `export VAR=value` lines for a profile. The only output that carries a secret."""
+    if kind not in EXPORT_TARGETS:
+        raise InputError("--for must be target or map")
+    if problem := profiles_file_problem(profiles_file):
+        raise InputError(problem)
+    entry = read_profile_entry(Path(profiles_file), name)
+    if entry is None:
+        raise InputError(f"profile {name!r} is not defined in {profiles_file}")
+    lines = []
+    for field, var in zip(_FIELDS, EXPORT_TARGETS[kind], strict=True):
+        value = entry.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise InputError(f"profile {name!r} has no usable {field}")
+        lines.append(f"export {var}={shlex.quote(value)}")
+    lines = [lines[0], lines[2], lines[1]]  # base url, key, model
+    return lines
 
 
 def profile_env(
@@ -725,9 +792,9 @@ def export_plan(
     if not profiles_file:
         return exports, notes
     if assigned.get("map"):
-        exports["map"] = export_command(profiles_file, assigned["map"], MAP_VARS)
+        exports["map"] = export_command(profiles_file, assigned["map"], "map")
     if assigned.get("target"):
-        exports["target"] = export_command(profiles_file, assigned["target"], TARGET_VARS)
+        exports["target"] = export_command(profiles_file, assigned["target"], "target")
     pipeline = {models.get(j) for j in ("map", "analyse", "generate", "author")} - {None}
     target_model = models.get("target")
     if target_model and pipeline and pipeline != {target_model}:

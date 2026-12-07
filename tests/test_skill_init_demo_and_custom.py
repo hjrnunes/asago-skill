@@ -35,9 +35,10 @@ needs_cases = pytest.mark.skipif(
 KEY_CANARY = "canary-api-key-0123456789"
 
 
-def write_profiles(tmp_path: Path, nested: bool = False) -> Path:
+def write_profiles(tmp_path: Path, wrapped: bool = False) -> Path:
     entry = {"base_url": "http://models.invalid/v1", "model": "model-x", "api_key": KEY_CANARY}
-    data = {"profiles": {"fam-a": entry, "fam-b": entry}} if nested else {"fam-a": entry}
+    data = {"fam-a": entry, "fam-b": entry}
+    data = {"profiles": data} if wrapped else data
     path = tmp_path / "profiles.yaml"
     path.write_text(yaml.safe_dump(data))
     return path
@@ -183,6 +184,8 @@ def test_init_demo_cli_summary_and_workspace_tools(tmp_path):
 
 def test_demo_needs_a_mini_agents_checkout(tmp_path, toolchain, monkeypatch):
     monkeypatch.delenv("ASAGO_MINI_AGENTS_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: None)
     with pytest.raises(InputError, match="mini-agents"):
         init_mod.init_demo(toolchain=toolchain, domain="miniclinic", out_dir=tmp_path / "r")
     result = runner.invoke(
@@ -385,7 +388,7 @@ def test_profile_fills_model_id_from_profile_without_leaking_key(tmp_path, toolc
     cases = WORKSPACE / "mini-agents" / "cases"
     if not cases.is_dir():
         pytest.skip("no mini-agents checkout")
-    profiles = write_profiles(tmp_path, nested=True)
+    profiles = write_profiles(tmp_path)
     result = runner.invoke(
         app,
         ["init-demo", "--domain", "miniclinic", "--workspace", str(WORKSPACE), "--out-dir",
