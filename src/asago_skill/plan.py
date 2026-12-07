@@ -6,7 +6,9 @@ MODES = ("demo", "custom")
 SUBJECTS = ("built", "proposed")
 
 _STAGES = {
-    "map": "map: match the policy documents to AI risks",
+    "map": "map: match the policy documents to AI risks "
+    "(local defaults: all-mpnet-base-v2 embeddings, "
+    "cross-encoder/ms-marco-MiniLM-L-12-v2 reranker)",
     "analyse": "analyse: STPA-Sec analysis of the use case (can refuse a thin brief)",
     "generate": "generate: turn the analysis into realised test scenarios",
     "author": "author: build a testable artifact package per scenario",

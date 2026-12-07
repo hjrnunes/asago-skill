@@ -25,9 +25,13 @@ import yaml
 
 from .doctor import approved_families, family_approved
 from .workspace import (
+    BI_ENCODER_ENV,
+    CROSS_ENCODER_ENV,
     InputError,
+    format_retrieval_models,
     profiles_file_problem,
     read_profile_entry,
+    retrieval_models,
     wrapped_profiles_problem,
 )
 
@@ -445,6 +449,7 @@ def discover(
             "exists": families is not None,
             "families": families,
         },
+        "map_retrieval_models": retrieval_models(env),
         "ready_profiles": ready,
         "has_ready_profile": bool(ready),
         "ready": bool(ready),
@@ -481,6 +486,13 @@ def discover_lines(result: dict) -> list[str]:
         f"approved-profiles: {approved['path']} "
         + (f"families={approved['families']}" if approved["exists"] else "(missing or unreadable)")
     )
+    retrieval = result.get("map_retrieval_models")
+    if retrieval:
+        lines.append(
+            "map retrieval (Stage 1): "
+            + format_retrieval_models(retrieval)
+            + f"  [override: {BI_ENCODER_ENV}, {CROSS_ENCODER_ENV}]"
+        )
     lines.append(
         "ready: "
         + (", ".join(result["ready_profiles"]) if result["ready"] else "no usable approved profile")

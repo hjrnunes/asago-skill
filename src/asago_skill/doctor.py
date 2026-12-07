@@ -19,13 +19,17 @@ import yaml
 
 from . import setup_cmd
 from .workspace import (
+    BI_ENCODER_ENV,
+    CROSS_ENCODER_ENV,
     DEFAULT_MIMCP_PORT,
     Toolchain,
+    format_retrieval_models,
     mimcp_port_of_deployment,
     profiles_file_problem,
     read_profile_entry,
     repo_root,
     resolve_mimcp_port,
+    retrieval_models,
 )
 
 OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
@@ -299,6 +303,15 @@ def check_nexus(report: Report, toolchain: Toolchain, probes: Probes) -> None:
             "ai_atlas_nexus package data not found",
             "install the stack or set NEXUS_BASE_DIR",
         )
+
+
+def check_retrieval_models(report: Report, probes: Probes) -> None:
+    """Surface the Stage 1 (map) embeddings and reranker defaults or env overrides."""
+    models = retrieval_models(probes.env)
+    detail = format_retrieval_models(models)
+    if any(m["source"] == "local default" for m in models.values()):
+        detail += f" — override with {BI_ENCODER_ENV} / {CROSS_ENCODER_ENV}"
+    report.add("map:retrieval-models", OK, detail)
 
 
 def check_env(
@@ -675,6 +688,7 @@ def run_doctor(
     check_binaries(report, toolchain, orch_ok, probes)
     check_nexus(report, toolchain, probes)
     check_env(report, ENV_MAP, probes)
+    check_retrieval_models(report, probes)
     check_profiles(report, approved_profiles, profiles_file, probes, stpa_profile)
     check_job_profiles(report, profiles_file, job_profiles or {})
     jobs = job_profiles or {}

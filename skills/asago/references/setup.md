@@ -69,6 +69,19 @@ eval "$(asago-skill export-env --profiles-file ~/.config/asago/profiles.yaml --p
 eval "$(asago-skill export-env --profiles-file ~/.config/asago/profiles.yaml --profile NAME --for map)"     # POLICY_MAPPER_*
 ```
 
+## Stage 1 retrieval models (embeddings and reranker)
+
+Only Stage 1 (`map`, run by `asago-policy-mapper extract`) uses embeddings or a reranker. By default it downloads and runs two local `sentence-transformers` models from Hugging Face:
+
+| Component | Local default | Override env var |
+| --- | --- | --- |
+| Embeddings (bi-encoder) | `all-mpnet-base-v2` | `POLICY_MAPPER_BI_ENCODER_MODEL` |
+| Reranker (cross-encoder) | `cross-encoder/ms-marco-MiniLM-L-12-v2` | `POLICY_MAPPER_CROSS_ENCODER_MODEL` |
+
+In the default query-generation mode, retrieval fuses `BM25Okapi` with bi-encoder embeddings via RRF and passes candidates to LLM grounding; the cross-encoder is loaded by default and scored on fallback chunks (or when `--no-query-gen` is used).
+
+Both override variables accept either another local Hugging Face model id or a remote `http(s)://` endpoint (with optional `POLICY_MAPPER_BI_ENCODER_API_KEY`, `POLICY_MAPPER_BI_ENCODER_MODEL_NAME`, and `POLICY_MAPPER_CROSS_ENCODER_MODEL_NAME`). `asago-skill discover-models`, `doctor`, and `init-*` all display the active retrieval models and whether they are local defaults or environment overrides.
+
 ## How long a live run takes
 
 `map` takes about 10-15 minutes and `analyse` another 10-15. `asago-orch` prints only when a stage finishes, so a silent terminal is normal. Check the run directory (`01-risks/`, `02-analysis/`, the `*.log` files) to confirm progress. Run it in the background.

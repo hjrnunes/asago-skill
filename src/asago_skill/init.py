@@ -13,6 +13,8 @@ import yaml
 
 from . import setup_cmd
 from .workspace import (
+    BI_ENCODER_ENV,
+    CROSS_ENCODER_ENV,
     DEFAULT_GENERATIONS,
     DEFAULT_MIMCP_PORT,
     DOMAINS,
@@ -25,11 +27,13 @@ from .workspace import (
     Toolchain,
     clean_sibling_runs,
     deployment_for,
+    format_retrieval_models,
     new_run_dir,
     orch_commands,
     repo_root,
     resolve_mimcp_port,
     resolve_model,
+    retrieval_models,
     run_assignments,
     sibling_runs,
     stage_args,
@@ -54,6 +58,7 @@ class Result:
     sibling_runs: list[str] = field(default_factory=list)
     removed_siblings: list[str] = field(default_factory=list)
     mimcp_port: int | None = None
+    map_retrieval_models: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -63,6 +68,7 @@ class Result:
             "mimcp_port": self.mimcp_port,
             "model_assignments": self.model_assignments,
             "models": self.models,
+            "map_retrieval_models": self.map_retrieval_models,
             "env_exports": self.env_exports,
             "run_dir": str(self.run_dir),
             "run_yaml": str(self.run_yaml),
@@ -206,6 +212,13 @@ def finish_result(
     result: Result, label: str, model: ModelArgs, model_id: str | None, clean: bool
 ) -> Result:
     """Add the warnings and the stale-sibling notice. Siblings go only with --clean-siblings."""
+    retrieval = retrieval_models()
+    result.map_retrieval_models = retrieval
+    result.notes.append(
+        "Stage 1 (map) retrieval: "
+        + format_retrieval_models(retrieval)
+        + f" (override with {BI_ENCODER_ENV} / {CROSS_ENCODER_ENV})."
+    )
     if (result.model_assignments or {}).get("target_defaulted_to_pipeline"):
         result.warnings.append(target_default_warning(model, model_id))
     siblings = sibling_runs(result.run_dir, label)

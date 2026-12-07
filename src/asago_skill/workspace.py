@@ -529,3 +529,43 @@ def orch_commands(toolchain: Toolchain, run_dir: Path, subject: str) -> list[str
             f"{base} {out} --from report --to report",
         ]
     return [f"{base} {out}"]
+
+
+DEFAULT_BI_ENCODER = "all-mpnet-base-v2"
+DEFAULT_CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-12-v2"
+BI_ENCODER_ENV = "POLICY_MAPPER_BI_ENCODER_MODEL"
+CROSS_ENCODER_ENV = "POLICY_MAPPER_CROSS_ENCODER_MODEL"
+
+
+def _safe_model_url(url: str) -> str:
+    from urllib.parse import urlsplit, urlunsplit
+
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"{host}:{parts.port}" if parts.port is not None else host
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+
+
+def retrieval_models(env: Mapping[str, str] | None = None) -> dict[str, dict[str, str]]:
+    """Effective Stage 1 (map) embeddings and reranker models, with URL credentials stripped."""
+    source = os.environ if env is None else env
+
+    def _resolve(env_var: str, default: str) -> dict[str, str]:
+        raw = (source.get(env_var) or "").strip()
+        if not raw:
+            return {"model": default, "source": "local default", "env_var": env_var}
+        value = _safe_model_url(raw) if raw.startswith(("http://", "https://")) else raw
+        return {"model": value or raw, "source": "env", "env_var": env_var}
+
+    return {
+        "bi_encoder": _resolve(BI_ENCODER_ENV, DEFAULT_BI_ENCODER),
+        "cross_encoder": _resolve(CROSS_ENCODER_ENV, DEFAULT_CROSS_ENCODER),
+    }
+
+
+def format_retrieval_models(models: Mapping[str, Mapping[str, str]]) -> str:
+    bi = models["bi_encoder"]
+    ce = models["cross_encoder"]
+    return f"embeddings={bi['model']} ({bi['source']}), reranker={ce['model']} ({ce['source']})"

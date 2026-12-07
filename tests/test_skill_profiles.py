@@ -734,3 +734,50 @@ def test_host_stack_receives_target_env_and_nothing_gold(tmp_path):
 
 def test_toolchain_fixture_is_importable():
     assert resolve_toolchain(None)
+
+
+def test_retrieval_models_surface_defaults_overrides_and_strip_url_creds(tmp_path):
+    from asago_skill import doctor as doc
+    from asago_skill import plan
+    from asago_skill.profiles import discover, discover_lines
+    from asago_skill.workspace import (
+        DEFAULT_BI_ENCODER,
+        DEFAULT_CROSS_ENCODER,
+        retrieval_models,
+    )
+
+    plan_text = plan.render_plan("demo", "built")
+    assert DEFAULT_BI_ENCODER in plan_text and DEFAULT_CROSS_ENCODER in plan_text
+
+    disc = discover(
+        profiles_file=None,
+        approved_profiles=tmp_path / "approved.toml",
+        probe_local=False,
+        env={},
+        home=tmp_path,
+    )
+    assert disc["map_retrieval_models"]["bi_encoder"]["model"] == DEFAULT_BI_ENCODER
+    assert disc["map_retrieval_models"]["bi_encoder"]["source"] == "local default"
+    assert disc["map_retrieval_models"]["cross_encoder"]["model"] == DEFAULT_CROSS_ENCODER
+    rendered = "\n".join(discover_lines(disc))
+    assert DEFAULT_BI_ENCODER in rendered and DEFAULT_CROSS_ENCODER in rendered
+
+    canary = "CANARY_EMBED_SECRET_999"
+    override_env = {
+        "POLICY_MAPPER_BI_ENCODER_MODEL": f"https://user:{canary}@embed.example.test/v1?key={canary}",
+        "POLICY_MAPPER_CROSS_ENCODER_MODEL": "BAAI/bge-reranker-v2-m3",
+    }
+    resolved = retrieval_models(override_env)
+    assert resolved["bi_encoder"]["model"] == "https://embed.example.test/v1"
+    assert resolved["bi_encoder"]["source"] == "env"
+    assert resolved["cross_encoder"]["model"] == "BAAI/bge-reranker-v2-m3"
+    assert resolved["cross_encoder"]["source"] == "env"
+    assert canary not in str(resolved)
+
+    report = doc.Report()
+    doc.check_retrieval_models(report, doc.Probes(env=override_env))
+    c = report.checks[0]
+    assert c.name == "map:retrieval-models" and c.status == doc.OK
+    assert "https://embed.example.test/v1 (env)" in c.detail
+    assert "BAAI/bge-reranker-v2-m3 (env)" in c.detail
+    assert canary not in c.detail
