@@ -21,8 +21,8 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | --- | --- |
 | asago-policy-mapper | `10ae98eb` |
 | asago-stpa | `c13fce5` |
-| asago-scenario-generator | `a99a3ee9` |
-| asago-artifact-generator | `fd4afbd6` |
+| asago-scenario-generator | `71bc24e2` |
+| asago-artifact-generator | `d6e3e21a` |
 | asago-orch | `b1016f6a` |
 | asago-report-generator | `c65d3c3` |
 | mini-agents | `6cfb9ac` |
