@@ -195,6 +195,7 @@ def test_host_stack_checks_ogx_mimcp_and_ports(tmp_path, toolchain):
         toolchain=toolchain,
         subject="built",
         stack="auto",
+        mode="demo",
         mini_agents=mini,
         garak_env=garak_env,
         check_ports=True,

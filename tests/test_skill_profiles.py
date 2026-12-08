@@ -15,6 +15,7 @@ from asago_eval.cli import app as eval_app
 from asago_skill import profiles as prof
 from asago_skill.cli import app
 from asago_skill.workspace import resolve_toolchain
+from valid_targets import valid_contract_text, valid_profile_text
 
 runner = CliRunner()
 SECRETS = {
@@ -396,8 +397,8 @@ def custom_args(tmp_path, subject, *model_flags):
     for name, body in {
         "policy.md": "policy",
         "use.txt": "use case",
-        "tp.json": "{}",
-        "rc.json": "{}",
+        "tp.json": valid_profile_text(),
+        "rc.json": valid_contract_text(),
         "gd.yaml": yaml.safe_dump({"plugins": {"target_name": "YOUR-MODEL-ID"}}),
     }.items():
         (f / name).write_text(body)

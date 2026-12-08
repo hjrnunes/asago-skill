@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from . import setup_cmd
+from . import setup_cmd, target_files
 from .prefilter import (
     HTTP_PROVIDERS,
     LAYA_INSTALL,
@@ -597,6 +597,8 @@ def run_yaml_settings(path: Path) -> dict:
     deployment = garak_cfg.get("deployment")
     port = mimcp_port_of_deployment(base / deployment) if deployment else None
     return {
+        "target_profile": resolved(doc.get("target_profile")),
+        "runtime_contract": resolved(doc.get("runtime_contract")),
         "prefilter_profile": str(base / prefilter) if prefilter else None,
         "target_defaulted": bool(assigned.get("target_defaulted_to_pipeline")),
         "mimcp_port": port,
@@ -622,6 +624,7 @@ def check_stack(
     check_ports: bool,
     probes: Probes,
     mimcp_port: int = DEFAULT_MIMCP_PORT,
+    mode: str = "demo",
 ) -> None:
     if stack == "compose":
         if not probes.which("docker"):
@@ -637,16 +640,23 @@ def check_stack(
             "" if code == 0 else "install the Docker Compose plugin",
         )
     else:
-        ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
-        if not (ogx and ogx.exists()):
-            ogx = Path(sys.executable).parent / "ogx"
-        ok = bool(ogx and ogx.exists())
-        report.add(
-            "stack:host-ogx",
-            OK if ok else BLOCKED,
-            str(ogx or "mini-agents checkout not found"),
-            "" if ok else OGX_FIX,
-        )
+        if mode == "demo":
+            ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
+            if not (ogx and ogx.exists()):
+                ogx = Path(sys.executable).parent / "ogx"
+            ok = bool(ogx and ogx.exists())
+            report.add(
+                "stack:host-ogx",
+                OK if ok else BLOCKED,
+                str(ogx or "mini-agents checkout not found"),
+                "" if ok else OGX_FIX,
+            )
+        else:
+            report.add(
+                "stack:host-gateway",
+                OK,
+                f"a custom target provides its own Responses endpoint on :{PORTS['gateway']}",
+            )
         mimcp = garak_env / ".venv" / "bin" / "mimcp" if garak_env else None
         ok = bool(mimcp and mimcp.exists()) or bool(probes.which("mimcp"))
         report.add(
@@ -657,7 +667,7 @@ def check_stack(
         )
     if check_ports:
         for name, port in {**PORTS, "mimcp": mimcp_port}.items():
-            check_port(report, name, port, probes)
+            check_port(report, name, port, probes, mode)
 
 
 def _json_or_sse(text: str) -> dict | None:
@@ -707,14 +717,17 @@ IDENTITY = {
     "target": (_is_target, "the mini-agents MCP target", None),
     "gateway": (_is_gateway, "the OGX gateway", None),
 }
+CUSTOM_WHO = {"target": "an MCP target", "gateway": "the Responses gateway"}
 
 
-def check_port(report: Report, name: str, port: int, probes: Probes) -> None:
+def check_port(report: Report, name: str, port: int, probes: Probes, mode: str = "demo") -> None:
     label = f"port:{port}:{name}"
     if not probes.port_open("127.0.0.1", port):
         report.add(label, REVIEW, "closed", "start the target stack before the execute stage")
         return
     identify, who, flag = IDENTITY[name]
+    if mode == "custom":
+        who = CUSTOM_WHO.get(name, who)
     if identify(probes, port):
         report.add(label, OK, f"listening ({who})")
         return
@@ -724,6 +737,30 @@ def check_port(report: Report, name: str, port: int, probes: Probes) -> None:
         else ("stop the conflicting service, then start the target stack")
     )
     report.add(label, BLOCKED, f"port {port} is open, but listener is not {who}", hint)
+
+
+def check_target_files(
+    report: Report, target_profile: Path | None, runtime_contract: Path | None
+) -> None:
+    """Both contracts of a built target must read, digest and validate before a run."""
+    for label, path, check in (
+        ("target-profile:schema", target_profile, target_files.profile_problems),
+        ("runtime-contract:schema", runtime_contract, target_files.contract_problems),
+    ):
+        if path is None:
+            continue
+        problems = check(Path(path).expanduser())
+        fix = (
+            "asago-skill seal-target-profile " + str(path)
+            if label.startswith("target")
+            else "fix the fields named, or re-run asago-skill scaffold-mcp for a fresh draft"
+        )
+        report.add(
+            label,
+            BLOCKED if problems else OK,
+            "; ".join(problems) if problems else f"{path} is valid",
+            fix if problems else "",
+        )
 
 
 def run_doctor(
@@ -744,6 +781,8 @@ def run_doctor(
     run_yaml_mimcp_port: int | None = None,
     target_defaulted: bool = False,
     prefilter_profile: Path | None = None,
+    target_profile: Path | None = None,
+    runtime_contract: Path | None = None,
 ) -> Report:
     probes = probes or Probes()
     report = Report()
@@ -767,9 +806,13 @@ def run_doctor(
             "target-model",
             REVIEW,
             "the target model defaults to the pipeline model (target_defaulted_to_pipeline)",
-            "re-init with --target-model-profile <name> (or --model-id <id>) to test another "
-            "model, or confirm with the user that the pipeline model is the target",
+            "to test another model, re-init with --target-model-profile <name> (or --model-id "
+            "<id>). To keep the pipeline model on purpose, confirm it with the user and re-init "
+            "with --target-model-profile <the same name>; use a fresh run directory or "
+            "--clean-siblings so the old run does not linger",
         )
+    if subject == "built":
+        check_target_files(report, target_profile, runtime_contract)
     if mode == "demo" and (mini_agents is None or not mini_agents.is_dir()):
         report.add(
             "mini-agents",
@@ -785,6 +828,6 @@ def run_doctor(
         chosen = choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
         port = mimcp_port or run_yaml_mimcp_port or resolve_mimcp_port(None, probes.env)
-        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes, port)
+        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes, port, mode)
     check_client_compat(report, probes)
     return report

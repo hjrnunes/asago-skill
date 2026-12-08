@@ -484,6 +484,7 @@ def deployment_for(
     model_id: str | None,
     host_stack: bool,
     mimcp_port: int | None = None,
+    rewrite_upstream: bool = True,
 ) -> list[str]:
     """Copy a garak deployment, adapting generations, model id and host-stack URLs.
 
@@ -507,7 +508,7 @@ def deployment_for(
                     cfg[key] = (
                         f"http://127.0.0.1:{port}" if host_stack else _with_port(cfg[key], port)
                     )
-                if host_stack:
+                if host_stack and rewrite_upstream:
                     for surface in (cfg.get("surfaces") or {}).values():
                         if isinstance(surface, dict) and surface.get("upstream"):
                             surface["upstream"] = "http://127.0.0.1:9101/mcp"

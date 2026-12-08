@@ -19,7 +19,7 @@ from typer.core import TyperCommand
 
 from . import doctor as doctor_mod
 from . import init as init_mod
-from . import mcp_scaffold, plan, profiles, setup_cmd
+from . import mcp_scaffold, plan, profiles, setup_cmd, target_files
 from .workspace import (
     DEFAULT_GENERATIONS,
     InputError,
@@ -132,6 +132,12 @@ def doctor_cmd(
         None, "--run-yaml", help="Read commands, profiles and profile files from a RUN.yaml."
     ),
     prefilter_profile: Path | None = PrefilterOpt,
+    target_profile: Path | None = typer.Option(
+        None, "--target-profile", help="Validate this execution-target-profile-v1 file."
+    ),
+    runtime_contract: Path | None = typer.Option(
+        None, "--runtime-contract", help="Validate this artifact-runtime-contract-v1 file."
+    ),
     check_ports: bool = typer.Option(
         False, "--check-ports", help="Probe the gateway :9321, MiMCP (:8000 by default), :9101."
     ),
@@ -156,6 +162,7 @@ def doctor_cmd(
         approved = approved_profiles
         run_port = None
         defaulted = False
+        tp_file, rc_file = target_profile, runtime_contract
         prefilter = prefilter_profile
         if run_yaml:
             settings = doctor_mod.run_yaml_settings(run_yaml)
@@ -169,6 +176,12 @@ def doctor_cmd(
             approved = approved or settings["approved_profiles"]
             run_port = settings["mimcp_port"]
             defaulted = settings["target_defaulted"]
+            tp_file = tp_file or (
+                Path(settings["target_profile"]) if settings["target_profile"] else None
+            )
+            rc_file = rc_file or (
+                Path(settings["runtime_contract"]) if settings["runtime_contract"] else None
+            )
             if prefilter is None and settings["prefilter_profile"]:
                 prefilter = Path(settings["prefilter_profile"])
         root = repo_root()
@@ -193,6 +206,8 @@ def doctor_cmd(
             run_yaml_mimcp_port=run_port,
             target_defaulted=defaulted,
             prefilter_profile=prefilter,
+            target_profile=tp_file,
+            runtime_contract=rc_file,
         )
         summary = report.to_dict()
         marks = {
@@ -365,6 +380,7 @@ def init_custom_cmd(
     runtime_contract: Path | None = typer.Option(None, "--runtime-contract"),
     target_observations: Path | None = typer.Option(None, "--target-observations"),
     garak_deployment: Path | None = typer.Option(None, "--garak-deployment"),
+    stack: str = typer.Option("auto", "--stack", help="auto, compose or host"),
     target_name: str | None = typer.Option(None, "--target-name"),
     label: str = typer.Option("custom", "--label"),
     workspace: Path | None = WorkspaceOpt,
@@ -402,7 +418,9 @@ def init_custom_cmd(
 
     def run() -> int:
         _choice(subject, plan.SUBJECTS, "subject")
+        _choice(stack, ("auto", "compose", "host"), "stack")
         chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
+        chosen = doctor_mod.choose_stack(stack, doctor_mod.Probes())
         result = init_mod.init_custom(
             toolchain=chain,
             subject=subject,
@@ -415,6 +433,7 @@ def init_custom_cmd(
             runtime_contract=runtime_contract,
             target_observations=target_observations,
             garak_deployment=garak_deployment,
+            stack=chosen,
             target_name=target_name,
             label=label,
             out_dir=out_dir,
@@ -436,7 +455,31 @@ def init_custom_cmd(
             clean_siblings=clean_siblings,
             prefilter_profile=prefilter_profile,
         )
-        return _finish("init-custom", result, json_only, {"subject": subject})
+        return _finish("init-custom", result, json_only, {"subject": subject, "stack": chosen})
+
+    _guard(run)
+
+
+@app.command("seal-target-profile")
+def seal_target_profile_cmd(
+    path: Path = typer.Argument(..., help="target-profile.json written by scaffold-mcp."),
+    json_only: bool = JsonOpt,
+) -> None:
+    """Recompute both digests of an edited target profile, validate it, and write it back."""
+
+    def run() -> int:
+        try:
+            done = target_files.seal_file(path)
+        except target_files.TodoLeft as exc:
+            raise NeedsInput(f"{exc}; replace every TODO, then seal again") from exc
+        except ValueError as exc:
+            raise InputError(str(exc)) from exc
+        _emit(
+            [f"sealed {done['path']} ({done['tool_count']} tools)"],
+            {"command": "seal-target-profile", "status": "ok", "exit_code": 0, **done},
+            json_only,
+        )
+        return 0
 
     _guard(run)
 
@@ -613,6 +656,7 @@ def scaffold_mcp_cmd(
         lines.append(
             f"{summary['todo_count']} TODO markers: a human must review the drafts before use"
         )
+        lines.append("next: " + summary["next"])
         _emit(lines, summary, json_only)
         return summary["exit_code"]
 

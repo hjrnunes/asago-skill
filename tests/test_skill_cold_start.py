@@ -25,6 +25,7 @@ from asago_skill.workspace import (
     resolve_mimcp_port,
     resolve_toolchain,
 )
+from valid_targets import valid_contract_text, valid_profile_text
 
 runner = CliRunner()
 KEY = "canary-cold-key-7f3a9c"
@@ -66,8 +67,8 @@ def built_args(tmp_path: Path, *extra: str, out: str = "run", label: str = "lbl"
     f.mkdir(exist_ok=True)
     (f / "policy.md").write_text("policy")
     (f / "use.txt").write_text("use case")
-    (f / "tp.json").write_text("{}")
-    (f / "rc.json").write_text("{}")
+    (f / "tp.json").write_text(valid_profile_text())
+    (f / "rc.json").write_text(valid_contract_text())
     (f / "gd.yaml").write_text(
         yaml.safe_dump(
             {

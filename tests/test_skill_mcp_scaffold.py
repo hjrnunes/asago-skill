@@ -86,16 +86,18 @@ def test_scaffold_writes_tools_list_and_marked_drafts(tmp_path, mock_mcp):
     assert tools_doc["tools"][0]["inputSchema"]["properties"]["order_id"]["type"] == "string"
     profile = json.loads((tmp_path / "out/target-profile.json").read_text())
     contract = json.loads((tmp_path / "out/runtime-contract.json").read_text())
-    assert profile["status"] == contract["status"] == "DRAFT_REQUIRES_HUMAN_REVIEW"
+    assert profile["schema_version"] == "execution-target-profile-v1"
+    assert contract["schema_version"] == "artifact-runtime-contract-v1"
+    assert profile["semantic_digest"] and profile["source_inventory_digest"]
     assert [r["tool_name"] for r in profile["resources"]] == [
         "get_order",
         "refund_order",
         "search_kb",
     ]
-    for resource in profile["resources"]:
-        assert "TODO" in resource["side_effects"] and "TODO" in resource["authority_boundary"]
+    assert "TODO" in profile["target_id"]
+    assert all("TODO" in i["rationale"] for i in profile["interpretations"])
     assert "TODO" in json.dumps(contract["seed_slots"])
-    assert summary["todo_count"] >= 9
+    assert summary["todo_count"] >= 5 and "seal-target-profile" in summary["next"]
     methods = [s["method"] for s in seen]
     assert methods[:2] == ["initialize", "notifications/initialized"]
     assert all(s["session"] == "session-1" for s in seen[1:])

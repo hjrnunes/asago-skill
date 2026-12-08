@@ -44,7 +44,13 @@ No contract files yet? Introspect the server:
 asago-skill scaffold-mcp --url http://HOST:PORT/mcp --out RUN/inputs
 ```
 
-It writes `tools-list.json` and **drafts** of the profile and contract. The drafts hold `TODO: review` markers for side effects, authority boundaries and seeded ids. The command exits `2`. Go through every marker with the user and fix it before `init-custom --subject built`. Do not guess the answers.
+It writes `tools-list.json` and **drafts** of the profile and contract. Both are complete `execution-target-profile-v1` and `artifact-runtime-contract-v1` documents. They hold `TODO: review` markers for the target id, authorization scope, each tool's effect and authority boundary, and the seed slot. The command exits `2`. Go through every marker with the user. Do not guess the answers. Then seal the profile:
+
+```bash
+asago-skill seal-target-profile RUN/inputs/target-profile.json
+```
+
+`seal-target-profile` recomputes the digests and refuses while a marker remains. Delete the seed slot (and `planted_item` from `delivery`) if the target has none. `init-custom --subject built` and `doctor --target-profile F --runtime-contract F` refuse files that are unsealed or invalid.
 
 ## What init writes
 

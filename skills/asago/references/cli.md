@@ -22,6 +22,7 @@ asago-skill doctor [--run-yaml RUN.yaml] [--pipeline-profile NAME] [--map-profil
                    [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
                    [--stack {auto|compose|host}] [--check-ports] [--mini-agents-dir DIR]
                    [--approved-profiles FILE] [--profiles-file FILE] [--mimcp-port N]
+                   [--target-profile F] [--runtime-contract F]
                    [--garak-cmd CMD] [--garak-pythonpath PATH]
 asago-skill setup (--full | --tier {light|stack|garak|host}...) [--dry-run]
 asago-skill export-env --profiles-file FILE --profile NAME --for {target|map}   # use with eval
@@ -34,8 +35,15 @@ asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case F
                    [--supporting FILE...] [--tools FILE] [--tools-completeness {complete|partial}]
                    [--target-profile F --runtime-contract F --garak-deployment F]
                    [--target-observations F] [--target-name NAME] [--out-dir DIR]
+                   [--stack {auto|compose|host}] [--generations N] [--model-id ID]
                    [--mimcp-port N] [--clean-siblings] [--prefilter-profile PATH]
 asago-skill scaffold-mcp --url URL --out DIR
+asago-skill seal-target-profile PATH/target-profile.json
+```
+
+`scaffold-mcp` writes a complete `execution-target-profile-v1` and `artifact-runtime-contract-v1` whose judgements are `TODO: review` markers (exit `2`). After you edit them, `seal-target-profile` aligns `target_id` and `authorization_scope_id` across the file, recomputes `source_inventory_digest` and `semantic_digest`, validates the result and writes it back. It exits `2` and writes nothing while a marker remains, and `3` when the file is invalid. `init-custom --subject built` exits `2` before it creates a run directory, and `doctor` blocks (`target-profile:schema`, `runtime-contract:schema`), when either file is unsealed or invalid. `init-custom` writes `target_model` and `generations` into `RUN.yaml`. With `--mode custom`, `doctor` does not need OGX or `--mini-agents-dir`: the target brings its own Responses endpoint.
+
+```text
 ```
 
 Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a new, empty run directory; default `~/.asago/runs/<stamp>-<label>`), `scaffold-mcp` takes `--out`, and `asago-orch` takes `--out RUN`. `plan` takes its flags directly and writes nothing; `init-demo` writes `RUN.yaml`, which holds the resolved `garak` command.

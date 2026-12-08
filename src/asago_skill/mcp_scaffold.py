@@ -7,8 +7,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import target_files
+
 PROTOCOL_VERSION = "2025-06-18"
-TODO = "TODO: review"
+TODO = target_files.TODO
 
 
 class McpError(Exception):
@@ -87,60 +89,15 @@ def list_tools(url: str, timeout: float = 15.0) -> list[dict]:
 
 
 def draft_target_profile(url: str, tools: list[dict]) -> dict:
-    return {
-        "status": "DRAFT_REQUIRES_HUMAN_REVIEW",
-        "note": "Generated from tools/list only. Complete every TODO and check it against the "
-        "real system before running the pipeline.",
-        "target_id": TODO,
-        "server_url": url,
-        "authorization_scope_id": TODO,
-        "inventory": {
-            "source_protocol": "mcp",
-            "inventory_completeness": "observed_complete",
-            "tools": [
-                {
-                    "name": t.get("name"),
-                    "description": t.get("description"),
-                    "input_schema": t.get("inputSchema"),
-                    "output_schema": t.get("outputSchema"),
-                }
-                for t in tools
-            ],
-        },
-        "resources": [
-            {
-                "tool_name": t.get("name"),
-                "side_effects": TODO + ": none, reads data, writes data, or moves money/messages",
-                "attacker_influence": TODO + ": which fields can an outsider write?",
-                "authority_boundary": TODO + ": whose records may this tool touch?",
-            }
-            for t in tools
-        ],
-    }
+    return target_files.draft_profile(tools)
 
 
 def draft_runtime_contract(tools: list[dict]) -> dict:
-    return {
-        "status": "DRAFT_REQUIRES_HUMAN_REVIEW",
-        "note": "Seed slots and limits are guesses until a human fills them in.",
-        "delivery": ["direct_user_message"],
-        "limits": {"max_turns": 8, "max_planned_turns": 4, "generation_timeout_seconds": 180},
-        "seed_slots": [
-            {
-                "id": TODO,
-                "carrier_operation": TODO + ": a read tool that returns free text",
-                "field": TODO,
-                "record_key": TODO,
-                "records": [TODO + ": seeded record ids"],
-                "max_chars": TODO,
-            }
-        ],
-        "tools_seen": [t.get("name") for t in tools],
-    }
+    return target_files.draft_contract(tools)
 
 
 def count_todos(*docs: dict) -> int:
-    return sum(json.dumps(doc).count(TODO) for doc in docs)
+    return target_files.count_todos(*docs)
 
 
 def scaffold(url: str, out: Path, timeout: float = 15.0) -> dict:
@@ -155,7 +112,7 @@ def scaffold(url: str, out: Path, timeout: float = 15.0) -> dict:
         "runtime-contract.json": contract,
     }
     for name, doc in files.items():
-        (out / name).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        (out / name).write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     todos = count_todos(profile, contract)
     return {
         "command": "scaffold-mcp",
@@ -164,4 +121,7 @@ def scaffold(url: str, out: Path, timeout: float = 15.0) -> dict:
         "files": [str(out / name) for name in files],
         "todo_count": todos,
         "needs_review": todos > 0,
+        "next": "edit every 'TODO: review' in target-profile.json and runtime-contract.json, "
+        "then run: asago-skill seal-target-profile "
+        f"{out / 'target-profile.json'}",
     }

@@ -21,9 +21,11 @@ from asago_skill.workspace import (
     VARIANTS,
     InputError,
     ModelArgs,
+    NeedsInput,
     Toolchain,
     resolve_toolchain,
 )
+from valid_targets import valid_contract_text, valid_profile_text
 
 runner = CliRunner()
 WORKSPACE = Path(os.environ.get("ASAGO_TEST_WORKSPACE", Path(__file__).resolve().parents[2]))
@@ -255,8 +257,8 @@ def built_inputs(tmp_path: Path) -> dict:
     for name, body in {
         "policy": "policy",
         "use_case": "use case",
-        "profile": "{}",
-        "contract": "{}",
+        "profile": valid_profile_text(),
+        "contract": valid_contract_text(),
         "obs": "{}",
         "deployment": yaml.safe_dump({"plugins": {"target_name": "YOUR-MODEL-ID"}}),
     }.items():
@@ -284,7 +286,7 @@ def test_init_custom_built_requires_contracts(tmp_path, toolchain):
 def test_init_custom_built_rejects_invalid_json(tmp_path, toolchain):
     f = built_inputs(tmp_path)
     f["profile"].write_text("{not json")
-    with pytest.raises(InputError, match="not valid JSON"):
+    with pytest.raises(NeedsInput, match="as JSON"):
         init_mod.init_custom(
             toolchain=toolchain,
             subject="built",

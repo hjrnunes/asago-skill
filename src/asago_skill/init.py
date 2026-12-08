@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from . import setup_cmd
+from . import setup_cmd, target_files
 from .prefilter import SNAPSHOT_REL, summary_note, validate_prefilter_profile
 from .workspace import (
     BI_ENCODER_ENV,
@@ -20,10 +20,12 @@ from .workspace import (
     DEFAULT_MIMCP_PORT,
     DOMAINS,
     MATURITIES,
+    PLACEHOLDER_MODEL,
     PLACEHOLDER_PROFILE,
     VARIANTS,
     InputError,
     ModelArgs,
+    NeedsInput,
     Snapshot,
     Toolchain,
     clean_sibling_runs,
@@ -408,6 +410,8 @@ def init_custom(
     prefilter_profile: Path | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port)
+    if stack not in ("compose", "host"):
+        raise InputError("stack must be compose or host")
     if subject not in ("built", "proposed"):
         raise InputError("subject must be built or proposed")
     if not policies:
@@ -426,6 +430,14 @@ def init_custom(
         ]
         if missing:
             raise InputError(f"a built target needs {', '.join(missing)}")
+        problems = [
+            *target_files.profile_problems(Path(target_profile).expanduser()),
+            *target_files.contract_problems(Path(runtime_contract).expanduser()),
+        ]
+        if problems:
+            raise NeedsInput(
+                "no run directory was created; fix the target files first: " + " | ".join(problems)
+            )
     model, model_id = resolve_model(model or ModelArgs(), model_id)
     for path in [*policies, use_case, *(supporting or [])]:
         if not Path(path).expanduser().is_file():
@@ -459,14 +471,22 @@ def init_custom(
             deployment,
             generations=generations,
             model_id=model_id,
-            host_stack=False,
-            mimcp_port=mimcp_port,
+            host_stack=stack == "host",
+            mimcp_port=port if stack == "host" or mimcp_port is not None else None,
+            rewrite_upstream=False,
         )
         cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
         cfg["mimcp_port"] = port
         snap.add_adapted("garak-deployment", garak_deployment, "garak/garak-deployment.yaml")
         if left:
             review.append("garak deployment target_name: pass --model-id with the real model id")
+        written = yaml.safe_load(deployment.read_text(encoding="utf-8")) or {}
+        real_model = (written.get("plugins") or {}).get("target_name")
+        if isinstance(real_model, str) and real_model and real_model != PLACEHOLDER_MODEL:
+            cfg["target_model"] = real_model
+        real_generations = (written.get("run") or {}).get("generations")
+        if isinstance(real_generations, int) and not isinstance(real_generations, bool):
+            cfg["generations"] = real_generations
     if target_name:
         cfg["target_name"] = target_name
     cfg["commands"] = toolchain.commands
@@ -485,7 +505,10 @@ def init_custom(
             commands,
             review,
             manifest,
-            list(toolchain.notes) + list(LIVE_NOTES) + model_notes,
+            list(toolchain.notes)
+            + list(LIVE_NOTES)
+            + (list(HOST_NOTES) if subject == "built" and stack == "host" else [])
+            + model_notes,
             validate_run_yaml(run_yaml),
             assigned,
             models,
