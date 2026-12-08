@@ -29,12 +29,12 @@ asago-skill init-demo --domain {miniinstalments|ministays|miniclinic}
                    [--variant {unsafe|safe}] [--maturity {pitch|design|production}]
                    [--subject {built|proposed}] [--stack {auto|compose|host}]
                    [--generations N] [--model-id ID] [--out-dir DIR] [--workspace DIR]
-                   [--mimcp-port N] [--clean-siblings]
+                   [--mimcp-port N] [--clean-siblings] [--prefilter-profile PATH]
 asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case FILE
                    [--supporting FILE...] [--tools FILE] [--tools-completeness {complete|partial}]
                    [--target-profile F --runtime-contract F --garak-deployment F]
                    [--target-observations F] [--target-name NAME] [--out-dir DIR]
-                   [--mimcp-port N] [--clean-siblings]
+                   [--mimcp-port N] [--clean-siblings] [--prefilter-profile PATH]
 asago-skill scaffold-mcp --url URL --out DIR
 ```
 
@@ -57,6 +57,7 @@ Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a 
 - `--profiles-file FILE` and `--stpa-profiles FILE` default to each other, so one of them is enough.
 - `--stpa-profile NAME` with no profiles file exits `2` before anything is written. So does a name the profiles file does not define.
 - `--approved-profiles FILE`, `--author-profile`, `--max-workers N`.
+- `--prefilter-profile PATH` (`init-demo`, `init-custom`, `doctor`, `asago-eval run`): opt in to the Stage 1 prefilter (providers `http`, `jev`, `openai`, `gemini`, `laya`). Off by default. An invalid profile exits `2` before a run directory is made. The profile is snapshotted to `inputs/prefilter-profile.yaml`, wired into `args.map`, and summarised under `prefilter` in the JSON (never a key). `doctor` checks `prefilter:profile`, `prefilter:env:<VAR>` (offsite HTTP only) and `prefilter:laya`. See `setup.md`.
 
 Without an author profile or model id, `RUN.yaml` carries placeholders and the command exits `2`.
 

@@ -274,7 +274,7 @@ dependencies = [
 [[package]]
 name = "asago-policy-mapper"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=ddb8635e0d26469f60aea8a0189bfa96295584bd#ddb8635e0d26469f60aea8a0189bfa96295584bd" }
+source = { git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=1452107b471f41fb9a5215749608703fc2306aff#1452107b471f41fb9a5215749608703fc2306aff" }
 dependencies = [
     { name = "ai-atlas-nexus" },
     { name = "aiohttp" },
@@ -291,6 +291,12 @@ dependencies = [
     { name = "torch" },
     { name = "transformers" },
     { name = "typer" },
+    { name = "typing-extensions" },
+]
+
+[package.optional-dependencies]
+decision = [
+    { name = "httpx" },
 ]
 
 [[package]]
@@ -327,7 +333,7 @@ stack = [
     { name = "asago-contracts-core" },
     { name = "asago-handoff" },
     { name = "asago-orch" },
-    { name = "asago-policy-mapper" },
+    { name = "asago-policy-mapper", extra = ["decision"] },
     { name = "asago-report-generator" },
     { name = "asago-scenario-generator" },
     { name = "asago-stpa" },
@@ -348,7 +354,7 @@ requires-dist = [
     { name = "asago-contracts-core", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=98ccb6188563d3c7fe7ea841aa417cd2779ba271" },
     { name = "asago-handoff", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=98ccb6188563d3c7fe7ea841aa417cd2779ba271" },
     { name = "asago-orch", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-orch.git?rev=567ce23dafcd65de85ba5896403dd77129e6bb38" },
-    { name = "asago-policy-mapper", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=ddb8635e0d26469f60aea8a0189bfa96295584bd" },
+    { name = "asago-policy-mapper", extras = ["decision"], marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=1452107b471f41fb9a5215749608703fc2306aff" },
     { name = "asago-report-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=28ecaf49440c6cdbb82ba4e75537805c3eeffece" },
     { name = "asago-scenario-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=98ccb6188563d3c7fe7ea841aa417cd2779ba271" },
     { name = "asago-stpa", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-stpa.git?rev=f019644fee3890babc8eaa783d8563770a263077" },

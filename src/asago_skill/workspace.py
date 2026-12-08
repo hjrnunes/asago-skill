@@ -399,10 +399,14 @@ def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, st
     return out, model_id
 
 
-def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
+def stage_args(
+    toolchain: Toolchain, model: ModelArgs, prefilter_profile: str | None = None
+) -> dict[str, list[str]]:
     args: dict[str, list[str]] = {}
     if toolchain.nexus_dir:
         args["map"] = ["--nexus-base-dir", toolchain.nexus_dir]
+    if prefilter_profile:
+        args["map"] = [*args.get("map", []), "--prefilter-profile", prefilter_profile]
     analyse: list[str] = []
     if model.stpa_profile:
         analyse += ["--profile", model.stpa_profile]

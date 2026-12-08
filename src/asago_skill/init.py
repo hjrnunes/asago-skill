@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from . import setup_cmd
+from .prefilter import SNAPSHOT_REL, summary_note, validate_prefilter_profile
 from .workspace import (
     BI_ENCODER_ENV,
     CROSS_ENCODER_ENV,
@@ -59,9 +60,12 @@ class Result:
     removed_siblings: list[str] = field(default_factory=list)
     mimcp_port: int | None = None
     map_retrieval_models: dict | None = None
+    prefilter: dict | None = None
 
     def to_dict(self) -> dict:
+        extra = {"prefilter": self.prefilter} if self.prefilter else {}
         return {
+            **extra,
             "warnings": self.warnings,
             "sibling_runs": self.sibling_runs,
             "removed_siblings": self.removed_siblings,
@@ -209,9 +213,17 @@ def target_default_warning(model: ModelArgs, model_id: str | None) -> str:
 
 
 def finish_result(
-    result: Result, label: str, model: ModelArgs, model_id: str | None, clean: bool
+    result: Result,
+    label: str,
+    model: ModelArgs,
+    model_id: str | None,
+    clean: bool,
+    prefilter: dict | None = None,
 ) -> Result:
     """Add the warnings and the stale-sibling notice. Siblings go only with --clean-siblings."""
+    if prefilter:
+        result.prefilter = prefilter
+        result.notes.append(summary_note(prefilter))
     retrieval = retrieval_models()
     result.map_retrieval_models = retrieval
     result.notes.append(
@@ -235,6 +247,17 @@ def finish_result(
     return result
 
 
+def _snapshot_prefilter(snap: Snapshot, source: Path | None, run_dir: Path) -> str | None:
+    """Copy the validated profile into the run and return its absolute path for `args.map`.
+
+    asago-orch runs each stage from its own output directory, so a relative path would not resolve.
+    """
+    if not source:
+        return None
+    snap.add("prefilter-profile", source, SNAPSHOT_REL)
+    return str(run_dir / "inputs" / SNAPSHOT_REL)
+
+
 def init_demo(
     *,
     toolchain: Toolchain,
@@ -252,6 +275,7 @@ def init_demo(
     model: ModelArgs | None = None,
     mimcp_port: int | None = None,
     clean_siblings: bool = False,
+    prefilter_profile: Path | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port)
     for value, allowed, label in (
@@ -270,6 +294,7 @@ def init_demo(
         raise InputError(f"no case for {domain} under {assets.cases}")
     case_run = yaml.safe_load((case / "RUN.yaml").read_text(encoding="utf-8")) or {}
     use_case = decl / "use-case" / f"{maturity}.txt"
+    prefilter = validate_prefilter_profile(prefilter_profile) if prefilter_profile else None
     run_dir = new_run_dir(f"{domain}-{variant}-{maturity}", out_dir)
     snap = Snapshot(run_dir)
     cfg: dict = {
@@ -313,7 +338,7 @@ def init_demo(
     else:
         cfg["target_name"] = case_run.get("target_name", domain)
     cfg["commands"] = toolchain.commands
-    args = stage_args(toolchain, model)
+    args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
     if args:
         cfg["args"] = args
     assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
@@ -354,6 +379,7 @@ def init_demo(
         model,
         model_id,
         clean_siblings,
+        prefilter,
     )
 
 
@@ -379,6 +405,7 @@ def init_custom(
     stack: str = "compose",
     mimcp_port: int | None = None,
     clean_siblings: bool = False,
+    prefilter_profile: Path | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port)
     if subject not in ("built", "proposed"):
@@ -403,6 +430,7 @@ def init_custom(
     for path in [*policies, use_case, *(supporting or [])]:
         if not Path(path).expanduser().is_file():
             raise InputError(f"{path} is not a readable file")
+    prefilter = validate_prefilter_profile(prefilter_profile) if prefilter_profile else None
     run_dir = new_run_dir(label, out_dir)
     snap = Snapshot(run_dir)
     cfg: dict = {
@@ -442,7 +470,7 @@ def init_custom(
     if target_name:
         cfg["target_name"] = target_name
     cfg["commands"] = toolchain.commands
-    args = stage_args(toolchain, model)
+    args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
     if args:
         cfg["args"] = args
     assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
@@ -468,4 +496,5 @@ def init_custom(
         model,
         model_id,
         clean_siblings,
+        prefilter,
     )

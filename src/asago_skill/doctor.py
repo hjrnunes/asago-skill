@@ -18,6 +18,13 @@ from pathlib import Path
 import yaml
 
 from . import setup_cmd
+from .prefilter import (
+    HTTP_PROVIDERS,
+    LAYA_INSTALL,
+    PrefilterError,
+    flag_value,
+    validate_prefilter_profile,
+)
 from .workspace import (
     BI_ENCODER_ENV,
     CROSS_ENCODER_ENV,
@@ -142,6 +149,7 @@ class Probes:
     run: Callable[[list[str]], tuple[int, str]] = lambda argv: _run(argv)
     home: Path = field(default_factory=Path.home)
     compat: Callable[[], tuple[bool, str] | None] = lambda: _client_compat()
+    laya_importable: Callable[[], bool] = lambda: _laya_importable()
 
 
 def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
@@ -210,6 +218,58 @@ def _client_compat() -> tuple[bool, str] | None:
     except Exception as exc:  # any failure is the finding
         return False, f"{type(exc).__name__}: {exc}"
     return True, f"openai {getattr(openai, '__version__', '?')} accepts the generator's timeout"
+
+
+def _laya_importable() -> bool:
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("laya_mlx") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def check_prefilter(report: Report, path: Path, probes: Probes) -> None:
+    """The opt-in map prefilter: profile validity, key variable (set or not, never its value)."""
+    try:
+        summary = validate_prefilter_profile(path)
+    except PrefilterError as exc:
+        report.add(
+            "prefilter:profile",
+            BLOCKED,
+            str(exc),
+            "fix the profile (see references/setup.md) or drop --prefilter-profile",
+        )
+        return
+    report.add("prefilter:profile", OK, f"{path}: provider {summary['provider']}")
+    if summary["provider"] == "laya":
+        found = probes.laya_importable()
+        report.add(
+            "prefilter:laya",
+            OK if found else BLOCKED,
+            "laya_mlx is importable" if found else "laya_mlx is not installed",
+            "" if found else f"Apple Silicon only, installed out of band: {LAYA_INSTALL}",
+        )
+        return
+    if summary["provider"] not in HTTP_PROVIDERS:
+        return
+    name = summary["api_key_env"]
+    if not summary["offsite"]:
+        report.add(
+            f"prefilter:env:{name}",
+            OK,
+            "loopback endpoint: no key required" + (" (set)" if probes.env.get(name) else ""),
+        )
+        return
+    is_set = bool(probes.env.get(name))
+    report.add(
+        f"prefilter:env:{name}",
+        OK if is_set else REVIEW,
+        "set" if is_set else f"unset or empty, and {summary['base_url']} is offsite",
+        ""
+        if is_set
+        else f"export {name} before the map stage, or point base_url at a local endpoint",
+    )
 
 
 def check_client_compat(report: Report, probes: Probes) -> None:
@@ -513,6 +573,7 @@ def run_yaml_settings(path: Path) -> dict:
         for key, value in (doc.get("commands") or {}).items()
     }
     stage_args = doc.get("args") or {}
+    prefilter = flag_value([str(a) for a in (stage_args.get("map") or [])])
     args = [str(a) for a in (stage_args.get("analyse") or [])]
     generate_args = [str(a) for a in (stage_args.get("generate") or [])]
 
@@ -536,6 +597,7 @@ def run_yaml_settings(path: Path) -> dict:
     deployment = garak_cfg.get("deployment")
     port = mimcp_port_of_deployment(base / deployment) if deployment else None
     return {
+        "prefilter_profile": str(base / prefilter) if prefilter else None,
         "target_defaulted": bool(assigned.get("target_defaulted_to_pipeline")),
         "mimcp_port": port,
         "commands": commands,
@@ -681,6 +743,7 @@ def run_doctor(
     mimcp_port: int | None = None,
     run_yaml_mimcp_port: int | None = None,
     target_defaulted: bool = False,
+    prefilter_profile: Path | None = None,
 ) -> Report:
     probes = probes or Probes()
     report = Report()
@@ -697,6 +760,8 @@ def run_doctor(
         profiles_file,
         [n for n in [*(jobs.get(j) for j in PIPELINE_JOBS), stpa_profile] if n],
     )
+    if prefilter_profile:
+        check_prefilter(report, Path(prefilter_profile).expanduser(), probes)
     if target_defaulted:
         report.add(
             "target-model",

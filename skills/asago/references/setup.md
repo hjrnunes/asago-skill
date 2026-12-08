@@ -26,7 +26,7 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 
 | Component | Revision |
 | --- | --- |
-| asago-policy-mapper | `ddb8635e` |
+| asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
 | asago-stpa | `f019644` |
 | asago-scenario-generator | `98ccb618` |
 | asago-artifact-generator | `9c47da1c` |
@@ -82,6 +82,21 @@ In the default query-generation mode, retrieval fuses `BM25Okapi` with bi-encode
 
 Both override variables accept either another local Hugging Face model id or a remote `http(s)://` endpoint (with optional `POLICY_MAPPER_BI_ENCODER_API_KEY`, `POLICY_MAPPER_BI_ENCODER_MODEL_NAME`, and `POLICY_MAPPER_CROSS_ENCODER_MODEL_NAME`). `asago-skill discover-models`, `doctor`, and `init-*` all display the active retrieval models and whether they are local defaults or environment overrides.
 
+## Map prefilter (opt-in)
+
+Stage 1 can drop risks a probability model scores as ungrounded before the LLM grounding step. It is **off by default**: nothing changes unless you pass `--prefilter-profile PATH` to `init-demo`, `init-custom`, `doctor` or `asago-eval run`. The profile is a YAML file with one of five providers:
+
+| `provider` | Endpoint | Required fields |
+| --- | --- | --- |
+| `http` | generic probability endpoint | `base_url`, `model`, `api_key_env` |
+| `jev` | Jev / System One Noul | `base_url`, `model`, `api_key_env` |
+| `openai` | OpenAI Decisions | `base_url`, `model`, `api_key_env` |
+| `gemini` | Gemini Decisions | `base_url`, `model`, `api_key_env` |
+| `laya` | in-process, Apple Silicon | none (`model` defaults to `aac6fef/laya-multilingual-mlx`) |
+
+Optional: `threshold` (0 to 1), `max_batch`, and for HTTP providers `timeout_s`. HTTP profiles must name `base_url`, `model` and `api_key_env` explicitly, so policy text never goes to a hidden default host. `api_key_env` is the **name** of an environment variable; an inline `api_key` is refused, and so are `base_url` and `api_key_env` on `laya`. `laya` needs `laya_mlx`, installed out of band: `UV_NO_CONFIG=1 uv pip install laya-mlx`.
+
+A bad or missing profile exits `2` before any run directory exists. A good one is copied to `<run>/inputs/prefilter-profile.yaml` and wired as `--prefilter-profile <absolute path>` in `args.map` of `RUN.yaml`. The init summary has a `prefilter` object (provider, model, threshold, and for HTTP the credential-stripped `base_url` and `api_key_env`). `doctor` checks `prefilter:profile`, and for an offsite HTTP endpoint that the `api_key_env` variable is set (`prefilter:env:<VAR>`, `needs_input` if not; a loopback endpoint needs no key), and for `laya` that `laya_mlx` imports (`prefilter:laya`). It reads the profile from `--run-yaml` when `args.map` names one.
 ## How long a live run takes
 
 `map` takes about 10-15 minutes and `analyse` another 10-15. `asago-orch` prints only when a stage finishes, so a silent terminal is normal. Check the run directory (`01-risks/`, `02-analysis/`, the `*.log` files) to confirm progress. Run it in the background.

@@ -41,6 +41,12 @@ CleanSiblingsOpt = typer.Option(
     "--clean-siblings",
     help="Delete earlier run directories of the same label beside the new one (never implicit).",
 )
+PrefilterOpt = typer.Option(
+    None,
+    "--prefilter-profile",
+    help="Opt in to the map prefilter: a YAML profile (provider http, jev, openai, gemini or "
+    "laya). Validated first, snapshotted into the run, never holds a key.",
+)
 WorkspaceOpt = typer.Option(None, "--workspace", help="Use <DIR>/<repo>/.venv/bin/* tools.")
 
 
@@ -125,6 +131,7 @@ def doctor_cmd(
     run_yaml: Path | None = typer.Option(
         None, "--run-yaml", help="Read commands, profiles and profile files from a RUN.yaml."
     ),
+    prefilter_profile: Path | None = PrefilterOpt,
     check_ports: bool = typer.Option(
         False, "--check-ports", help="Probe the gateway :9321, MiMCP (:8000 by default), :9101."
     ),
@@ -149,6 +156,7 @@ def doctor_cmd(
         approved = approved_profiles
         run_port = None
         defaulted = False
+        prefilter = prefilter_profile
         if run_yaml:
             settings = doctor_mod.run_yaml_settings(run_yaml)
             for key, value in settings["commands"].items():
@@ -161,6 +169,8 @@ def doctor_cmd(
             approved = approved or settings["approved_profiles"]
             run_port = settings["mimcp_port"]
             defaulted = settings["target_defaulted"]
+            if prefilter is None and settings["prefilter_profile"]:
+                prefilter = Path(settings["prefilter_profile"])
         root = repo_root()
         try:
             assets = init_mod.resolve_demo_assets(workspace, mini_agents_dir)
@@ -182,6 +192,7 @@ def doctor_cmd(
             mimcp_port=resolve_mimcp_port(mimcp_port, {}) if mimcp_port else None,
             run_yaml_mimcp_port=run_port,
             target_defaulted=defaulted,
+            prefilter_profile=prefilter,
         )
         summary = report.to_dict()
         marks = {
@@ -298,6 +309,7 @@ def init_demo_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     mimcp_port: int | None = MimcpPortOpt,
     clean_siblings: bool = CleanSiblingsOpt,
+    prefilter_profile: Path | None = PrefilterOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Create an isolated run directory and RUN.yaml for a bundled mini-agents case."""
@@ -334,6 +346,7 @@ def init_demo_cmd(
             ),
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
+            prefilter_profile=prefilter_profile,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
 
@@ -382,6 +395,7 @@ def init_custom_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     mimcp_port: int | None = MimcpPortOpt,
     clean_siblings: bool = CleanSiblingsOpt,
+    prefilter_profile: Path | None = PrefilterOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Snapshot your own inputs (with SHA-256) into a fresh run directory and write RUN.yaml."""
@@ -420,6 +434,7 @@ def init_custom_cmd(
             ),
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
+            prefilter_profile=prefilter_profile,
         )
         return _finish("init-custom", result, json_only, {"subject": subject})
 

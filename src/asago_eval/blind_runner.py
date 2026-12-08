@@ -87,6 +87,7 @@ def build_run_yaml(
     nexus_base_dir: str | None = None,
     generate_profile: str | None = None,
     model_assignments: dict[str, Any] | None = None,
+    prefilter_profile: Path | str | None = None,
 ) -> dict[str, Any]:
     case = mini_agents_dir / "cases" / domain
     decl = mini_agents_dir / "src" / "mini_agents" / "declarations" / domain
@@ -111,6 +112,13 @@ def build_run_yaml(
     args: dict[str, list[str]] = {}
     if nexus := nexus_base_dir or find_nexus_dir(workspace):
         args["map"] = ["--nexus-base-dir", nexus]
+    if prefilter_profile:
+        # The snapshot write_run_dir makes; stages run from their own directories.
+        args["map"] = [
+            *args.get("map", []),
+            "--prefilter-profile",
+            str(run_dir / "inputs" / "prefilter-profile.yaml"),
+        ]
     analyse = [
         x
         for flag, val in (
@@ -177,8 +185,12 @@ def write_run_dir(
     model_id: str | None = None,
     generations: int | None = None,
     mimcp_port: int = 8000,
+    prefilter_profile: Path | str | None = None,
 ) -> Path:
     run_dir.mkdir(parents=True, exist_ok=True)
+    if prefilter_profile:
+        (run_dir / "inputs").mkdir(exist_ok=True)
+        shutil.copyfile(prefilter_profile, run_dir / "inputs" / "prefilter-profile.yaml")
     source = mini_agents_dir / "cases" / domain / "garak-deployment.yaml"
     deployment = rewrite_garak_deployment(
         source.read_text(encoding="utf-8"),

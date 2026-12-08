@@ -19,7 +19,7 @@ dependencies = [
 # The pinned seven-stage pipeline. Heavy (torch, docling): `uv sync --extra stack`.
 # Garak lives in its own environment, see garak-env/.
 stack = [
-    "asago-policy-mapper",
+    "asago-policy-mapper[decision]",
     "asago-stpa",
     "asago-scenario-generator",
     "asago-artifact-generator",
@@ -59,7 +59,7 @@ override-dependencies = [
 ]
 
 [tool.uv.sources]
-asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "ddb8635e0d26469f60aea8a0189bfa96295584bd" }
+asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "1452107b471f41fb9a5215749608703fc2306aff" }
 asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "f019644fee3890babc8eaa783d8563770a263077" }
 asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "98ccb6188563d3c7fe7ea841aa417cd2779ba271" }
 asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "9c47da1ca391045be1afb5ad8208f09bafc0ce49" }
