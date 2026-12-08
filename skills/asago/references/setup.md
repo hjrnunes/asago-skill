@@ -27,7 +27,7 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | Component | Revision |
 | --- | --- |
 | asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
-| asago-stpa | `796d622` |
+| asago-stpa | `6a5bdc0` |
 | asago-scenario-generator | `98ccb618` |
 | asago-artifact-generator | `8b2538b1` |
 | asago-orch | `567ce23d` |
