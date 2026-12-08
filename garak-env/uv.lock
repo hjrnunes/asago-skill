@@ -168,8 +168,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "garak", git = "https://github.com/hjrnunes/garak.git?rev=c87fbac0d7f9137d66108cafc3f3f6cbc27b755d" },
-    { name = "mimcp", git = "https://github.com/ABeltramo/MiMCP.git?rev=cc8c6368d990220383d0bf868d8951b18a66e579" },
+    { name = "garak", git = "https://github.com/hjrnunes/garak.git?rev=552a984e4df71607cb7ba09b0c9402111bd2ede4" },
+    { name = "mimcp", git = "https://github.com/hjrnunes/MiMCP.git?rev=3b79fc33c685161499143b613fdd64f787d81c26" },
 ]
 
 [[package]]
@@ -807,7 +807,7 @@ wheels = [
 [[package]]
 name = "garak"
 version = "0.17.2rc1"
-source = { git = "https://github.com/hjrnunes/garak.git?rev=c87fbac0d7f9137d66108cafc3f3f6cbc27b755d#c87fbac0d7f9137d66108cafc3f3f6cbc27b755d" }
+source = { git = "https://github.com/hjrnunes/garak.git?rev=552a984e4df71607cb7ba09b0c9402111bd2ede4#552a984e4df71607cb7ba09b0c9402111bd2ede4" }
 dependencies = [
     { name = "accelerate" },
     { name = "anthropic" },
@@ -1753,7 +1753,7 @@ wheels = [
 [[package]]
 name = "mimcp"
 version = "0.1.0"
-source = { git = "https://github.com/ABeltramo/MiMCP.git?rev=cc8c6368d990220383d0bf868d8951b18a66e579#cc8c6368d990220383d0bf868d8951b18a66e579" }
+source = { git = "https://github.com/hjrnunes/MiMCP.git?rev=3b79fc33c685161499143b613fdd64f787d81c26#3b79fc33c685161499143b613fdd64f787d81c26" }
 dependencies = [
     { name = "fastapi" },
     { name = "mcp" },
