@@ -26,13 +26,13 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 
 | Component | Revision |
 | --- | --- |
-| asago-policy-mapper | `b7c68613` |
+| asago-policy-mapper | `ddb8635e` |
 | asago-stpa | `f019644` |
-| asago-scenario-generator | `f3f9e565` |
-| asago-artifact-generator | `02b28b71` |
-| asago-orch | `830fba55` |
-| asago-report-generator | `c65d3c3` |
-| mini-agents | `851f82d` |
+| asago-scenario-generator | `6a4b05b6` |
+| asago-artifact-generator | `69672112` |
+| asago-orch | `bec68bed` |
+| asago-report-generator | `28ecaf4` |
+| mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `cd4ed261652` |
 | MiMCP (`garak-env`) | `cc8c6368` |

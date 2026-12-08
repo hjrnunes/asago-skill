@@ -12,7 +12,7 @@ from .workspace import InputError, repo_root
 
 MINI_AGENTS_URL = "https://github.com/hjrnunes/mini-agents.git"
 # Keep in step with the mini-agents pin in pyproject.toml (a test checks it).
-MINI_AGENTS_REV = "851f82d5bcd0fd36aed8fb41db96f524ff73fbbd"
+MINI_AGENTS_REV = "1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4"
 MANAGED_MINI_AGENTS = "~/.local/share/asago/mini-agents"
 TIERS = ("light", "stack", "garak", "host")
 FULL = ("stack", "garak", "host")
