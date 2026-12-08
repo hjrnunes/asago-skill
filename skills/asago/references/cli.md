@@ -81,6 +81,8 @@ Resume after fixing a blocker, without rerunning earlier stages (such as `map`):
 asago-orch run RUN/RUN.yaml --from analyse   # or --from author, --from execute, ...
 ```
 
+Concurrency (environment of `asago-orch`): `ASAGO_ORCH_AUTHOR_WORKERS` (default `4`) runs that many `author` subprocesses in parallel and skips handoffs that already completed on a rerun. `ASAGO_ORCH_GENERATE_WORKERS` (default `4`) is passed to `asago-scenario-generator` as `--max-workers`. `ASAGO_ORCH_AUTHOR_FORCE=1` re-authors handoffs that already completed. `asago-stpa --concurrency N` (up to `8`) sets analyse parallelism.
+
 `run.json` shows `status: "running"` while a stage is in flight.
 
 Exit `0` every requested stage ran. Exit `3` a producer refused and the run stopped cleanly (nothing downstream ran). Exit `1` a stage failed: read the `*.log` named in `RUN/run.json`.

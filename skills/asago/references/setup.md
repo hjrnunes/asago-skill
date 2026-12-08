@@ -28,9 +28,9 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | --- | --- |
 | asago-policy-mapper | `ddb8635e` |
 | asago-stpa | `f019644` |
-| asago-scenario-generator | `6a4b05b6` |
-| asago-artifact-generator | `69672112` |
-| asago-orch | `bec68bed` |
+| asago-scenario-generator | `98ccb618` |
+| asago-artifact-generator | `9c47da1c` |
+| asago-orch | `567ce23d` |
 | asago-report-generator | `28ecaf4` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
@@ -85,6 +85,18 @@ Both override variables accept either another local Hugging Face model id or a r
 ## How long a live run takes
 
 `map` takes about 10-15 minutes and `analyse` another 10-15. `asago-orch` prints only when a stage finishes, so a silent terminal is normal. Check the run directory (`01-risks/`, `02-analysis/`, the `*.log` files) to confirm progress. Run it in the background.
+
+### Concurrency knobs
+
+Set these in the shell that runs `asago-orch`:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `ASAGO_ORCH_AUTHOR_WORKERS` | `4` | Parallel `author` subprocesses. A rerun skips handoffs that already completed. |
+| `ASAGO_ORCH_GENERATE_WORKERS` | `4` | Passed to `asago-scenario-generator` as `--max-workers`. |
+| `ASAGO_ORCH_AUTHOR_FORCE` | unset | `1` re-authors handoffs that already completed. |
+
+`asago-stpa --concurrency N` sets the analyse parallelism (up to `8`).
 
 Taxonomy data comes from the installed `ai_atlas_nexus` package; `init` passes its folder as `--nexus-base-dir`. Set `NEXUS_BASE_DIR` to use another copy.
 
