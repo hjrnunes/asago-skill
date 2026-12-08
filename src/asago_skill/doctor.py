@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from http.client import HTTPConnection
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -564,6 +565,53 @@ def check_job_profiles(
         )
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _loopback_port(value: object) -> int | None:
+    """The explicit port of a loopback URL; None for any other host, or no port."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parts = urlsplit(value)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    return port if host in LOOPBACK_HOSTS and port else None
+
+
+def deployment_ports(path: Path) -> dict[str, int]:
+    """Loopback ports a garak deployment names: gateway, mimcp and target, when each is explicit."""
+    try:
+        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    plugins = doc.get("plugins") if isinstance(doc, dict) else None
+    if not isinstance(plugins, dict):
+        return {}
+
+    def section(group: str, *names: str) -> dict:
+        node = plugins.get(group)
+        for name in names:
+            node = node.get(name) if isinstance(node, dict) else None
+        return node if isinstance(node, dict) else {}
+
+    found = {
+        "gateway": _loopback_port(
+            section("generators", "openai", "OpenAIResponses").get("uri_base")
+        )
+    }
+    injector = section("injectors", "mimcp", "MiMCPInjector")
+    found["mimcp"] = _loopback_port(injector.get("host"))
+    surfaces = injector.get("surfaces")
+    entries = list(surfaces.values()) if isinstance(surfaces, dict) else surfaces
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict):
+            found["target"] = _loopback_port(entry.get("upstream"))
+            break
+    return {name: port for name, port in found.items() if port}
+
+
 def run_yaml_settings(path: Path) -> dict:
     """What doctor takes from an existing RUN.yaml: tool commands and the analyse profile args."""
     doc = yaml.safe_load(Path(path).expanduser().read_text(encoding="utf-8")) or {}
@@ -596,7 +644,11 @@ def run_yaml_settings(path: Path) -> dict:
     garak_cfg = doc.get("garak") if isinstance(doc.get("garak"), dict) else {}
     deployment = garak_cfg.get("deployment")
     port = mimcp_port_of_deployment(base / deployment) if deployment else None
+    ports = (
+        deployment_ports(base / deployment) if isinstance(deployment, str) and deployment else {}
+    )
     return {
+        "ports": ports,
         "target_profile": resolved(doc.get("target_profile")),
         "runtime_contract": resolved(doc.get("runtime_contract")),
         "prefilter_profile": str(base / prefilter) if prefilter else None,
@@ -625,7 +677,9 @@ def check_stack(
     probes: Probes,
     mimcp_port: int = DEFAULT_MIMCP_PORT,
     mode: str = "demo",
+    ports: Mapping[str, int] | None = None,
 ) -> None:
+    ports = {**PORTS, **(ports or {}), "mimcp": mimcp_port}
     if stack == "compose":
         if not probes.which("docker"):
             report.add(
@@ -655,7 +709,7 @@ def check_stack(
             report.add(
                 "stack:host-gateway",
                 OK,
-                f"a custom target provides its own Responses endpoint on :{PORTS['gateway']}",
+                f"a custom target provides its own Responses endpoint on :{ports['gateway']}",
             )
         mimcp = garak_env / ".venv" / "bin" / "mimcp" if garak_env else None
         ok = bool(mimcp and mimcp.exists()) or bool(probes.which("mimcp"))
@@ -666,7 +720,7 @@ def check_stack(
             "" if ok else setup_cmd.garak_fix(repo_root()),
         )
     if check_ports:
-        for name, port in {**PORTS, "mimcp": mimcp_port}.items():
+        for name, port in ports.items():
             check_port(report, name, port, probes, mode)
 
 
@@ -779,6 +833,7 @@ def run_doctor(
     probes: Probes | None = None,
     mimcp_port: int | None = None,
     run_yaml_mimcp_port: int | None = None,
+    run_yaml_ports: Mapping[str, int] | None = None,
     target_defaulted: bool = False,
     prefilter_profile: Path | None = None,
     target_profile: Path | None = None,
@@ -827,7 +882,14 @@ def run_doctor(
         check_openai_key(report, probes)
         chosen = choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
-        port = mimcp_port or run_yaml_mimcp_port or resolve_mimcp_port(None, probes.env)
-        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes, port, mode)
+        port = (
+            mimcp_port
+            or run_yaml_mimcp_port
+            or (run_yaml_ports or {}).get("mimcp")
+            or resolve_mimcp_port(None, probes.env)
+        )
+        check_stack(
+            report, chosen, mini_agents, garak_env, check_ports, probes, port, mode, run_yaml_ports
+        )
     check_client_compat(report, probes)
     return report

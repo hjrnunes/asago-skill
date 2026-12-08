@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from asago_skill import doctor as doc
+from asago_skill.workspace import resolve_toolchain
 
 INIT = {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2025-03-26", "serverInfo": {}}}
 
@@ -176,3 +177,84 @@ def test_built_needs_a_non_empty_openai_key(mode, value):
     ok = doc.Report()
     doc.check_openai_key(ok, doc.Probes(env={"OPENAI_API_KEY": "unused"}))
     assert ok.checks[0].status == doc.OK and "unused" not in ok.checks[0].detail
+
+
+def deployment(tmp_path, gateway, mimcp, upstream, shape="dict"):
+    surface = {"upstream": upstream}
+    surfaces = {"s": surface} if shape == "dict" else [surface]
+    path = tmp_path / "garak-deployment.yaml"
+    path.write_text(
+        json.dumps(
+            {
+                "plugins": {
+                    "generators": {"openai": {"OpenAIResponses": {"uri_base": gateway}}},
+                    "injectors": {
+                        "mimcp": {"MiMCPInjector": {"host": mimcp, "surfaces": surfaces}}
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def ports_probed(tmp_path, run_ports, mimcp_port=None):
+    seen = []
+    report = doc.run_doctor(
+        toolchain=resolve_toolchain(None),
+        subject="built",
+        stack="host",
+        check_ports=True,
+        mimcp_port=mimcp_port,
+        run_yaml_ports=run_ports,
+        probes=doc.Probes(
+            env={},
+            which=lambda _: None,
+            port_open=lambda _h, p: seen.append(p) or False,
+            compat=lambda: None,
+            home=tmp_path,
+        ),
+    )
+    return seen, report
+
+
+@pytest.mark.parametrize("shape", ["dict", "list"])
+def test_deployment_ports_are_probed_and_named(tmp_path, shape):
+    path = deployment(
+        tmp_path,
+        "http://127.0.0.1:9421/v1",
+        "http://localhost:8001",
+        "http://[::1]:9401/mcp",
+        shape,
+    )
+    ports = doc.deployment_ports(path)
+    assert ports == {"gateway": 9421, "mimcp": 8001, "target": 9401}
+    seen, report = ports_probed(tmp_path, ports)
+    assert set(seen) == {9421, 8001, 9401}
+    gateway = next(c for c in report.checks if c.name == "stack:host-gateway")
+    assert ":9421" in gateway.detail and ":9321" not in gateway.detail
+
+
+def test_explicit_mimcp_port_beats_the_deployment(tmp_path):
+    ports = doc.deployment_ports(
+        deployment(
+            tmp_path, "http://127.0.0.1:9421", "http://127.0.0.1:8001", "http://127.0.0.1:9401"
+        )
+    )
+    seen, _ = ports_probed(tmp_path, ports, mimcp_port=8555)
+    assert set(seen) == {9421, 8555, 9401}
+
+
+def test_defaults_without_a_deployment_or_with_non_loopback_urls(tmp_path):
+    seen, report = ports_probed(tmp_path, None)
+    assert set(seen) == {9321, 8000, 9101}
+    gateway = next(c for c in report.checks if c.name == "stack:host-gateway")
+    assert ":9321" in gateway.detail
+    assert doc.deployment_ports(tmp_path / "missing.yaml") == {}
+    remote = deployment(
+        tmp_path, "https://api.example.com:9421/v1", "http://10.0.0.5:8001", "http://127.0.0.1/mcp"
+    )
+    assert doc.deployment_ports(remote) == {}
+    seen, _ = ports_probed(tmp_path, doc.deployment_ports(remote))
+    assert set(seen) == {9321, 8000, 9101}

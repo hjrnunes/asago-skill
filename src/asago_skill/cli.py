@@ -161,6 +161,7 @@ def doctor_cmd(
         profiles = profiles_file
         approved = approved_profiles
         run_port = None
+        run_ports = None
         defaulted = False
         tp_file, rc_file = target_profile, runtime_contract
         prefilter = prefilter_profile
@@ -175,6 +176,7 @@ def doctor_cmd(
             profiles = profiles or settings["profiles_file"]
             approved = approved or settings["approved_profiles"]
             run_port = settings["mimcp_port"]
+            run_ports = settings["ports"]
             defaulted = settings["target_defaulted"]
             tp_file = tp_file or (
                 Path(settings["target_profile"]) if settings["target_profile"] else None
@@ -204,6 +206,7 @@ def doctor_cmd(
             check_ports=check_ports,
             mimcp_port=resolve_mimcp_port(mimcp_port, {}) if mimcp_port else None,
             run_yaml_mimcp_port=run_port,
+            run_yaml_ports=run_ports,
             target_defaulted=defaulted,
             prefilter_profile=prefilter,
             target_profile=tp_file,

@@ -31,7 +31,7 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | asago-scenario-generator | `98ccb618` |
 | asago-artifact-generator | `8b2538b1` |
 | asago-orch | `567ce23d` |
-| asago-report-generator | `5a0c24f3` |
+| asago-report-generator | `a12027d` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `552a984e4df` |
