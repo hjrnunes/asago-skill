@@ -596,11 +596,13 @@ def deployment_ports(path: Path) -> dict[str, int]:
             node = node.get(name) if isinstance(node, dict) else None
         return node if isinstance(node, dict) else {}
 
-    found = {
-        "gateway": _loopback_port(
-            section("generators", "openai", "OpenAIResponses").get("uri_base")
-        )
-    }
+    gateway = None
+    for name in ("OpenAIResponsesGenerator", "OpenAIResponses"):
+        node = section("generators", "openai", name)
+        gateway = _loopback_port(node.get("uri")) or _loopback_port(node.get("uri_base"))
+        if gateway:
+            break
+    found = {"gateway": gateway}
     injector = section("injectors", "mimcp", "MiMCPInjector")
     found["mimcp"] = _loopback_port(injector.get("host"))
     surfaces = injector.get("surfaces")

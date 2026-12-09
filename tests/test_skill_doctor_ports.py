@@ -6,6 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+import yaml
 
 from asago_skill import doctor as doc
 from asago_skill.workspace import resolve_toolchain
@@ -258,3 +259,33 @@ def test_defaults_without_a_deployment_or_with_non_loopback_urls(tmp_path):
     assert doc.deployment_ports(remote) == {}
     seen, _ = ports_probed(tmp_path, doc.deployment_ports(remote))
     assert set(seen) == {9321, 8000, 9101}
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("OpenAIResponsesGenerator", "uri"),
+        ("OpenAIResponsesGenerator", "uri_base"),
+        ("OpenAIResponses", "uri"),
+        ("OpenAIResponses", "uri_base"),
+    ],
+)
+def test_gateway_port_from_generator_uri_keys(tmp_path, name, key):
+    openai = {name: {key: "http://127.0.0.1:9555/v1"}}
+    path = tmp_path / "garak-deployment.yaml"
+    path.write_text(
+        yaml.safe_dump({"plugins": {"generators": {"openai": openai}}}), encoding="utf-8"
+    )
+    assert doc.deployment_ports(path) == {"gateway": 9555}
+
+
+def test_responses_generator_uri_beats_the_alias_section(tmp_path):
+    openai = {
+        "OpenAIResponsesGenerator": {"uri": "http://127.0.0.1:9556/v1"},
+        "OpenAIResponses": {"uri_base": "http://127.0.0.1:9557/v1"},
+    }
+    path = tmp_path / "garak-deployment.yaml"
+    path.write_text(
+        yaml.safe_dump({"plugins": {"generators": {"openai": openai}}}), encoding="utf-8"
+    )
+    assert doc.deployment_ports(path) == {"gateway": 9556}
