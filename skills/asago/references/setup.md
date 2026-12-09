@@ -35,7 +35,7 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `552a984e4df` |
-| MiMCP (`garak-env`; `hjrnunes/MiMCP`, branch `feat/list-item-patch`) | `390cb5a7` |
+| MiMCP (`garak-env`; `hjrnunes/MiMCP`, branch `feat/list-item-patch`) | `3a7f7af9` |
 
 The producer and the consumer share two packages (`asago-contracts-core`, `asago-handoff`) that live inside the producer repository. The consumer names them by a sibling path, which does not work from a git pin, so `pyproject.toml` lists them as git sub-directory overrides at the producer's pinned revision.
 

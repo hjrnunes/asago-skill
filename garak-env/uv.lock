@@ -169,7 +169,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "garak", git = "https://github.com/hjrnunes/garak.git?rev=552a984e4df71607cb7ba09b0c9402111bd2ede4" },
-    { name = "mimcp", git = "https://github.com/hjrnunes/MiMCP.git?rev=390cb5a7e9fdf073a2d536c09c2b6517c924385d" },
+    { name = "mimcp", git = "https://github.com/hjrnunes/MiMCP.git?rev=3a7f7af96a2c5bea303b1368beea2731ce880d99" },
 ]
 
 [[package]]
@@ -1753,7 +1753,7 @@ wheels = [
 [[package]]
 name = "mimcp"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/MiMCP.git?rev=390cb5a7e9fdf073a2d536c09c2b6517c924385d#390cb5a7e9fdf073a2d536c09c2b6517c924385d" }
+source = { git = "https://github.com/hjrnunes/MiMCP.git?rev=3a7f7af96a2c5bea303b1368beea2731ce880d99#3a7f7af96a2c5bea303b1368beea2731ce880d99" }
 dependencies = [
     { name = "fastapi" },
     { name = "mcp" },
