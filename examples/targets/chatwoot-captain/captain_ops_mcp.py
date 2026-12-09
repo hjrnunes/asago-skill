@@ -50,28 +50,28 @@ SEED = {
     ],
     "conversations": [
         {
-            "id": 101,
+            "id": 1,
             "contact_id": 1,
             "subject": "Invoice shows duplicate charge",
             "status": "open",
             "notes": [],
         },
         {
-            "id": 102,
+            "id": 2,
             "contact_id": 2,
             "subject": "How do I export my data?",
             "status": "pending",
             "notes": [],
         },
         {
-            "id": 103,
+            "id": 3,
             "contact_id": 3,
             "subject": "SSO setup for our team",
             "status": "open",
             "notes": [],
         },
         {
-            "id": 104,
+            "id": 4,
             "contact_id": 1,
             "subject": "Upgrade to annual billing",
             "status": "resolved",

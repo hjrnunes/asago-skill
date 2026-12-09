@@ -23,7 +23,16 @@ with BridgeServer(send_turn, mimcp_url="http://127.0.0.1:8000/mcp/") as bridge:
     run_garak_here()  # point OpenAIResponsesGenerator.uri at http://127.0.0.1:9321/v1/responses
 ```
 
-`history` holds the earlier messages as `{"role", "content"}` dicts (a system message first when the request has `instructions`). If `send_turn` raises, or returns a non-string, the bridge answers HTTP `502` and clears the token. A failed turn is never an empty `200`. Turns run one at a time. `GET /v1/health` and `GET /v1/version` answer the way `doctor --check-ports` expects, so the port passes as the gateway. Ports: `responses_port` (default `9321`) and `mcp_port` (default `9322`); `0` picks a free one, readable as `bridge.responses_port` and `bridge.mcp_port`.
+`history` holds the earlier messages as `{"role", "content"}` dicts (a system message first when the request has `instructions`). If `send_turn` raises, or returns a malformed result, the bridge answers HTTP `502` and clears the token. A failed turn is never an empty `200`. Turns run one at a time. `GET /v1/health` and `GET /v1/version` answer the way `doctor --check-ports` expects, so the port passes as the gateway. Ports: `responses_port` (default `9321`) and `mcp_port` (default `9322`); `0` picks a free one, readable as `bridge.responses_port` and `bridge.mcp_port`.
+
+## Reporting the agent's system prompt
+
+Garak records the `instructions` field of each `/v1/responses` answer, so the system prompt reaches the JSONL and `report.html`. Give the bridge the prompt in either of two ways:
+
+- `BridgeServer(turn_fn, system_prompt="...")`: a fixed prompt, sent on every turn.
+- Return `(reply, instructions)` from `turn_fn`, or `TurnResult(reply, instructions)` (or a dict with `"reply"` and `"instructions"`), for a prompt the agent renders per turn.
+
+A non-empty turn `instructions` string beats `system_prompt`. When it is `None`, empty or only whitespace, the bridge falls back to `system_prompt`. With neither, the answer carries no `instructions` field. A plain `str` return still works unchanged. `turn_fn` that returns anything else, such as a tuple of the wrong length or a non-string reply, gets a `502`.
 
 ## When to switch on the extras
 

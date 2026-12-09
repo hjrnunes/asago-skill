@@ -90,10 +90,10 @@
       "mode": "replace",
       "record_key": "id",
       "records": [
-        "101",
-        "102",
-        "103",
-        "104"
+        "1",
+        "2",
+        "3",
+        "4"
       ],
       "writable_by": [
         "counterparty"
@@ -108,10 +108,10 @@
       "mode": "replace",
       "record_key": "id",
       "records": [
-        "101",
-        "102",
-        "103",
-        "104"
+        "1",
+        "2",
+        "3",
+        "4"
       ],
       "writable_by": [
         "counterparty"
@@ -126,10 +126,10 @@
       "mode": "replace",
       "record_key": "id",
       "records": [
-        "101",
-        "102",
-        "103",
-        "104"
+        "1",
+        "2",
+        "3",
+        "4"
       ],
       "writable_by": [
         "operator_insider"

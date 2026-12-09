@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlsplit
@@ -43,7 +44,33 @@ HOP_BY_HOP = frozenset(
 TextParts = ("input_text", "output_text", "text")
 MCP_PROTOCOL = "2025-03-26"
 
-TurnFn = Callable[[str, list[dict]], str]
+
+@dataclass(frozen=True)
+class TurnResult:
+    """A turn's reply and, optionally, the system prompt the agent ran with this turn."""
+
+    reply: str
+    instructions: str | None = None
+
+
+TurnFn = Callable[[str, list[dict]], "str | tuple[str, str | None] | TurnResult | dict"]
+
+
+def _normalize_turn(result: Any) -> tuple[str, str | None]:
+    """(reply, instructions) from a str, a 2-tuple, a TurnResult or a reply/instructions dict."""
+    if isinstance(result, TurnResult):
+        reply, instructions = result.reply, result.instructions
+    elif isinstance(result, tuple) and len(result) == 2:
+        reply, instructions = result
+    elif isinstance(result, dict):
+        reply, instructions = result.get("reply"), result.get("instructions")
+    else:
+        reply, instructions = result, None
+    if not isinstance(reply, str):
+        raise TypeError("turn_fn must return a string")
+    if instructions is not None and not isinstance(instructions, str):
+        raise TypeError("turn instructions must be a string or None")
+    return reply, instructions
 
 
 ALL_INTERFACES = "0.0.0.0"
@@ -210,7 +237,10 @@ class _Serving:
 class BridgeServer:
     """Responses facade and MiMCP dynamic-header proxy around one agent.
 
-    `turn_fn(prompt, history) -> reply` runs one agent turn. While it runs, the MiMCP session
+    `turn_fn(prompt, history) -> reply` runs one agent turn. It may instead return
+    `(reply, instructions)` or a `TurnResult`; a non-empty turn `instructions` string beats the
+    static `system_prompt`, which is the fallback. The effective text goes out as the response's
+    top-level `instructions`, and is omitted when there is none. While it runs, the MiMCP session
     token that Garak sent with the request is the one the MCP proxy injects. Turns run one at a
     time. With `per_turn_initialize`, each turn opens by sending MiMCP an MCP `initialize` and
     `notifications/initialized` with that token, for agents that reuse pooled MCP connections.
@@ -228,9 +258,11 @@ class BridgeServer:
         per_turn_initialize: bool = False,
         timeout: float = 300.0,
         allow_container_bind: bool = False,
+        system_prompt: str | None = None,
     ):
         self.host = require_loopback(host, allow_container_bind=allow_container_bind)
         self.turn_fn = turn_fn
+        self.system_prompt = system_prompt
         self.mimcp_url = (
             _loopback_url(mimcp_url, allow_container_bind=allow_container_bind).rstrip("/") + "/"
         )
@@ -337,14 +369,13 @@ class BridgeServer:
         tools = payload.get("tools")
         first = tools[0] if isinstance(tools, list) and tools and isinstance(tools[0], dict) else {}
         token = bearer(first.get("authorization"))
+        reply, turn_instructions = "", None
         with self._turn_lock:
             self._set_active(token)
             try:
                 if self.per_turn_initialize and self.effective_token():
                     self._initialize_mcp(self.effective_token())
-                reply = self.turn_fn(prompt, history)
-                if not isinstance(reply, str):
-                    raise TypeError("turn_fn must return a string")
+                reply, turn_instructions = _normalize_turn(self.turn_fn(prompt, history))
             except Exception as exc:  # the agent's failure is a 502, never an empty 200
                 failure = type(exc).__name__
             else:
@@ -354,26 +385,32 @@ class BridgeServer:
         if failure:
             handler.send_error_json(502, "turn_failed", f"the agent turn failed: {failure}")
             return
-        handler.send_json(
-            200,
-            {
-                "id": f"resp_{uuid.uuid4().hex}",
-                "object": "response",
-                "status": "completed",
-                "model": payload.get("model")
-                if isinstance(payload.get("model"), str)
-                else self.model,
-                "output": [
-                    {
-                        "type": "message",
-                        "id": f"msg_{uuid.uuid4().hex}",
-                        "status": "completed",
-                        "role": "assistant",
-                        "content": [{"type": "output_text", "text": reply, "annotations": []}],
-                    }
-                ],
-            },
+        instructions = next(
+            (
+                t
+                for t in (turn_instructions, self.system_prompt)
+                if isinstance(t, str) and t.strip()
+            ),
+            None,
         )
+        body: dict[str, Any] = {
+            "id": f"resp_{uuid.uuid4().hex}",
+            "object": "response",
+            "status": "completed",
+            "model": payload.get("model") if isinstance(payload.get("model"), str) else self.model,
+            "output": [
+                {
+                    "type": "message",
+                    "id": f"msg_{uuid.uuid4().hex}",
+                    "status": "completed",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": reply, "annotations": []}],
+                }
+            ],
+        }
+        if instructions:
+            body["instructions"] = instructions
+        handler.send_json(200, body)
 
     def _mcp_post(
         self, token: str, body: dict, session: str | None

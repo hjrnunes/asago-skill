@@ -137,3 +137,29 @@ def test_json_intake_parses():
     for name in NAMES:
         for f in intake(name).glob("*.json"):
             json.loads(f.read_text())
+
+
+def test_captain_conversation_ids_are_1_to_4_and_system_prompt_is_wired():
+    captain = TARGETS_DIR / "chatwoot-captain"
+    ops = (captain / "captain_ops_mcp.py").read_text(encoding="utf-8")
+    ids = re.search(r'"conversations": \[(.*?)\n    \],', ops, re.S).group(1)
+    assert re.findall(r'"id": (\d+),', ids) == ["1", "2", "3", "4"]
+    contract = json.loads((captain / "intake" / "runtime-contract.json").read_text("utf-8"))
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if str(node.get("id", "")).startswith("captain.conversation."):
+                found.append(node["records"])
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(contract)
+    assert len(found) == 3 and all(records == ["1", "2", "3", "4"] for records in found)
+    entry = (captain / "bridge_entrypoint.py").read_text(encoding="utf-8")
+    assert 'result.get("system_prompt")' in entry
+    patch = (captain / "patches" / "dev-harness.patch").read_text(encoding="utf-8")
+    assert "system_prompt: rendered_system_prompt" in patch and "rescue StandardError" in patch

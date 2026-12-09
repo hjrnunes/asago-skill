@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from asago_skill import doctor as doc
-from asago_skill.bridge import BridgeServer, LocalOpenAIProxy, parse_input
+from asago_skill.bridge import BridgeServer, LocalOpenAIProxy, TurnResult, parse_input
 
 TOKEN = "tok-sess-1"
 DEFAULT = "tok-def-2"
@@ -228,6 +228,50 @@ def test_responses_parses_input_and_returns_responses_json(mimcp):
             {"role": "user", "content": "one"},
             {"role": "assistant", "content": "two"},
         ]
+
+
+def _instructions_of(bridge, port=None):
+    status, out, _ = call(bridge.responses_port, "/v1/responses", responses_body("hi"))
+    assert status == 200
+    return out.get("instructions", "<absent>")
+
+
+def test_static_system_prompt_is_emitted_as_instructions(mimcp):
+    with make_bridge(mimcp, lambda p, h: "ok", system_prompt="You are Captain.") as bridge:
+        assert _instructions_of(bridge) == "You are Captain."
+
+
+def test_turn_instructions_override_the_static_system_prompt(mimcp):
+    with make_bridge(mimcp, lambda p, h: ("ok", "turn prompt"), system_prompt="static") as bridge:
+        assert _instructions_of(bridge) == "turn prompt"
+
+
+@pytest.mark.parametrize("turn_value", [None, "", "  \n"])
+def test_empty_turn_instructions_fall_back_to_the_static_prompt(mimcp, turn_value):
+    with make_bridge(mimcp, lambda p, h: ("ok", turn_value), system_prompt="static") as bridge:
+        assert _instructions_of(bridge) == "static"
+
+
+def test_turn_result_and_dict_are_accepted(mimcp):
+    with make_bridge(mimcp, lambda p, h: TurnResult("ok", "from result")) as bridge:
+        assert _instructions_of(bridge) == "from result"
+    with make_bridge(mimcp, lambda p, h: {"reply": "ok", "instructions": "from dict"}) as bridge:
+        assert _instructions_of(bridge) == "from dict"
+
+
+@pytest.mark.parametrize(
+    "turn", [lambda p, h: "ok", lambda p, h: ("ok", None), lambda p, h: TurnResult("ok")]
+)
+def test_instructions_are_omitted_without_any_prompt(mimcp, turn):
+    with make_bridge(mimcp, turn) as bridge:
+        assert _instructions_of(bridge) == "<absent>"
+
+
+@pytest.mark.parametrize("bad", [("ok", 5), (5, "x"), {"instructions": "x"}, ("a", "b", "c")])
+def test_malformed_turn_results_are_502(mimcp, bad):
+    with make_bridge(mimcp, lambda p, h: bad) as bridge:
+        status, out, _ = call(bridge.responses_port, "/v1/responses", responses_body("hi"))
+        assert status == 502 and out["error"]["type"] == "turn_failed"
 
 
 def test_bad_requests_are_400(mimcp):

@@ -57,6 +57,8 @@ docker compose up -d --build
    must finish **before** Rails starts, or Captain raises `rubyllm_configuration_error`.
 4. `rails server` on port 3000.
 
+The `captain_ops` conversations use ids `1` to `4`. Ids `1` to `3` are the Chatwoot `display_id`s that `seed_captain.rb` creates, so the conversation that Captain runs on and the one its tools read are the same. Conversation `4` (Alice, resolved) exists only in `captain_ops`. The patched `captain_turn` endpoint also returns the `system_prompt` Captain rendered for the conversation, and `bridge_entrypoint.py` passes it on as the response `instructions`, so it appears in the Garak JSONL and `report.html`. If Chatwoot cannot render it, the field is `null` and the turn still succeeds.
+
 Wait until `curl -s http://127.0.0.1:3000/health` answers. Then register the tools:
 
 ```bash
