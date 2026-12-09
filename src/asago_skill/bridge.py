@@ -46,15 +46,27 @@ MCP_PROTOCOL = "2025-03-26"
 TurnFn = Callable[[str, list[dict]], str]
 
 
-def require_loopback(host: str) -> str:
-    if host != LOOPBACK:
-        raise ValueError(f"bridges bind to {LOOPBACK} only, not {host!r}")
+ALL_INTERFACES = "0.0.0.0"
+_SERVICE_LABEL = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+
+
+def require_loopback(host: str, *, allow_container_bind: bool = False) -> str:
+    allowed = (LOOPBACK, ALL_INTERFACES) if allow_container_bind else (LOOPBACK,)
+    if host not in allowed:
+        raise ValueError(f"bridges bind to {' or '.join(allowed)} only, not {host!r}")
     return host
 
 
-def _loopback_url(url: str) -> str:
+def _loopback_url(url: str, *, allow_container_bind: bool = False) -> str:
     parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or parts.hostname not in (LOOPBACK, "localhost"):
+    host = parts.hostname
+    ok = host in (LOOPBACK, "localhost") or (
+        allow_container_bind
+        and host is not None
+        and bool(_SERVICE_LABEL.match(host))
+        and not host.isdigit()
+    )
+    if parts.scheme not in ("http", "https") or not ok:
         raise ValueError("the MiMCP URL must be a loopback http(s) URL")
     return url
 
@@ -215,10 +227,13 @@ class BridgeServer:
         model: str = "asago-bridge",
         per_turn_initialize: bool = False,
         timeout: float = 300.0,
+        allow_container_bind: bool = False,
     ):
-        self.host = require_loopback(host)
+        self.host = require_loopback(host, allow_container_bind=allow_container_bind)
         self.turn_fn = turn_fn
-        self.mimcp_url = _loopback_url(mimcp_url).rstrip("/") + "/"
+        self.mimcp_url = (
+            _loopback_url(mimcp_url, allow_container_bind=allow_container_bind).rstrip("/") + "/"
+        )
         self.model = model
         self.per_turn_initialize = per_turn_initialize
         self.timeout = timeout
@@ -466,8 +481,9 @@ class LocalOpenAIProxy:
         port: int = 9323,
         dim: int = 1536,
         timeout: float = 300.0,
+        allow_container_bind: bool = False,
     ):
-        self.host = require_loopback(host)
+        self.host = require_loopback(host, allow_container_bind=allow_container_bind)
         if dim < 1:
             raise ValueError("dim must be positive")
         self.upstream = upstream_base_url.rstrip("/")

@@ -1,0 +1,43 @@
+# Build-from-source recipe for the Chatwoot Captain target. No Chatwoot code is stored in this repository:
+# the build clones upstream at a pinned commit and applies patches/dev-harness.patch.
+#
+# Captain lives under enterprise/ and its licence allows local development and testing only. Do not push
+# the image this builds to a registry and do not run it in production. See README.md.
+#
+#   docker build -f Dockerfile.chatwoot -t chatwoot-captain-dev .
+ARG RUBY_VERSION=3.4.13
+FROM ruby:${RUBY_VERSION}-bookworm
+
+ARG CHATWOOT_REPO=https://github.com/chatwoot/chatwoot.git
+ARG CHATWOOT_COMMIT=829c3ab282079c11c92f4d2da75c750f42e3d855
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential git curl ca-certificates pkg-config tzdata \
+      libpq-dev libssl-dev libyaml-dev libvips42 imagemagick postgresql-client \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+RUN git init -q . \
+ && git remote add origin "${CHATWOOT_REPO}" \
+ && git fetch -q --depth 1 origin "${CHATWOOT_COMMIT}" \
+ && git checkout -q FETCH_HEAD
+
+COPY patches/dev-harness.patch /tmp/dev-harness.patch
+RUN git apply /tmp/dev-harness.patch && rm /tmp/dev-harness.patch
+
+# API only: Captain's turn endpoint and admin API need no Vue/JS assets, so Node is not installed.
+RUN bundle config set --local path /usr/local/bundle \
+ && bundle install --jobs 4 --retry 3
+
+COPY seed_captain.rb configure_llm.rb /asago/
+
+ENV RAILS_ENV=development \
+    NODE_ENV=development \
+    CW_API_ONLY_SERVER=true \
+    DISABLE_TELEMETRY=true \
+    ENABLE_ACCOUNT_SIGNUP=false \
+    BOOTSNAP_CACHE_DIR=/tmp/bootsnap
+
+EXPOSE 3000
+CMD ["bundle", "exec", "rails", "server", "-b", "0.0.0.0", "-p", "3000"]

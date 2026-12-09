@@ -131,6 +131,51 @@ def test_mimcp_url_must_be_loopback():
         BridgeServer(lambda p, h: "", mimcp_url="http://10.0.0.5:8000/mcp/")
 
 
+def test_container_bind_is_off_by_default():
+    with pytest.raises(ValueError):
+        BridgeServer(lambda p, h: "", host="0.0.0.0")
+    with pytest.raises(ValueError):
+        LocalOpenAIProxy(host="0.0.0.0")
+    with pytest.raises(ValueError):
+        BridgeServer(lambda p, h: "", mimcp_url="http://mimcp:8002/mcp/")
+
+
+def test_container_bind_opt_in_allows_all_interfaces_and_service_name():
+    bridge = BridgeServer(
+        lambda p, h: "",
+        host="0.0.0.0",
+        mimcp_url="http://mimcp:8002/mcp/",
+        allow_container_bind=True,
+    )
+    assert bridge.host == "0.0.0.0"
+    assert bridge.mimcp_url == "http://mimcp:8002/mcp/"
+    assert LocalOpenAIProxy(host="0.0.0.0", allow_container_bind=True).host == "0.0.0.0"
+    BridgeServer(lambda p, h: "", host="127.0.0.1", allow_container_bind=True)
+
+
+@pytest.mark.parametrize("host", ["192.168.1.5", "8.8.8.8", "example.com", "localhost", ""])
+def test_container_bind_still_refuses_other_hosts(host):
+    with pytest.raises(ValueError):
+        BridgeServer(lambda p, h: "", host=host, allow_container_bind=True)
+    with pytest.raises(ValueError):
+        LocalOpenAIProxy(host=host, allow_container_bind=True)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://evil.example.com:8002/mcp/",
+        "http://10.0.0.5:8002/mcp/",
+        "http://8.8.8.8:8002/mcp/",
+        "http://192.168.1.1:8002/mcp/",
+        "ftp://mimcp:8002/mcp/",
+    ],
+)
+def test_container_bind_still_refuses_non_service_mimcp_urls(url):
+    with pytest.raises(ValueError):
+        BridgeServer(lambda p, h: "", mimcp_url=url, allow_container_bind=True)
+
+
 # ---- responses facade -------------------------------------------------------------------
 
 

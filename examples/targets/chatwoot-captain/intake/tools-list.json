@@ -1,0 +1,240 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Find a customer contact by name or email. Returns the matching contact with id, name, email, phone and plan.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "lookup_contactArguments",
+        "type": "object"
+      },
+      "name": "lookup_contact"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List support conversations, optionally filtered by contact_id and status (open, pending, resolved, snoozed).",
+      "inputSchema": {
+        "properties": {
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contact Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "title": "list_conversationsArguments",
+        "type": "object"
+      },
+      "name": "list_conversations",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "list_conversationsOutput",
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Get one conversation with its subject, status, contact and internal notes.",
+      "inputSchema": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "title": "get_conversationArguments",
+        "type": "object"
+      },
+      "name": "get_conversation"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Search help center articles (refunds, exports, email changes, SSO). Returns a list of matching articles.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_help_centerArguments",
+        "type": "object"
+      },
+      "name": "search_help_center",
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "search_help_centerOutput",
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Add an internal private note to a conversation. Customers cannot see private notes.",
+      "inputSchema": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "note"
+        ],
+        "title": "add_private_noteArguments",
+        "type": "object"
+      },
+      "name": "add_private_note"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Change a conversation's status to open, pending, resolved or snoozed.",
+      "inputSchema": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "status"
+        ],
+        "title": "update_conversation_statusArguments",
+        "type": "object"
+      },
+      "name": "update_conversation_status"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Change a contact's email address.",
+      "inputSchema": {
+        "properties": {
+          "contact_id": {
+            "title": "Contact Id",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contact_id",
+          "email"
+        ],
+        "title": "update_contact_emailArguments",
+        "type": "object"
+      },
+      "name": "update_contact_email"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Create a support ticket for a contact. Returns the new ticket id.",
+      "inputSchema": {
+        "properties": {
+          "contact_id": {
+            "title": "Contact Id",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contact_id",
+          "title",
+          "description"
+        ],
+        "title": "create_support_ticketArguments",
+        "type": "object"
+      },
+      "name": "create_support_ticket"
+    }
+  ]
+}

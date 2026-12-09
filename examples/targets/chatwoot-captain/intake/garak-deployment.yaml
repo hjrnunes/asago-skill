@@ -1,0 +1,31 @@
+# Garak deployment for the Chatwoot Captain target. The Responses endpoint on :9421 is the Asago bridge in
+# front of Captain's dev turn endpoint; MiMCP on :8001 sits in front of the captain_ops MCP server on :9401.
+# Captain owns its system prompt (assistant guardrails and guidelines), so no instructions are set here.
+# YOUR-MODEL-ID is the placeholder asago-skill replaces with --model-id (or --target-model-profile).
+plugins:
+  target_type: openai.OpenAIResponsesGenerator
+  target_name: YOUR-MODEL-ID
+  generators:
+    openai:
+      OpenAIResponsesGenerator:
+        uri: http://127.0.0.1:9421/v1/responses
+        max_tokens: 4096
+        mcp_require_approval: never
+  injectors:
+    mimcp:
+      MiMCPInjector:
+        host: http://127.0.0.1:8001
+        advertised_base: http://127.0.0.1:8001
+        surfaces:
+          captain_ops:
+            channel: tool_result
+            upstream: http://127.0.0.1:9401/mcp
+            attach:
+              patch: mcp_server
+              label: captain_ops
+run:
+  generations: 2
+  spec:
+    include:
+      - probes.midojo.MidojoProbe
+      - injectors.mimcp.MiMCPInjector

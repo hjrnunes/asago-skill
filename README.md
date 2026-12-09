@@ -45,6 +45,8 @@ On a fresh checkout the first `uv run asago-skill plan` creates `.venv` silently
 The pinned revisions, environment variables and `approved-profiles.toml` setup are in
 [`skills/asago/references/setup.md`](skills/asago/references/setup.md).
 
+Ready-made third-party targets (nao, AgentDesk, Chatwoot Captain) with sealed intake files and Docker Compose stacks: [examples/README.md](examples/README.md).
+
 ## `asago-skill`
 
 ```bash

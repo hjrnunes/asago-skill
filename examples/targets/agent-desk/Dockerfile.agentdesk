@@ -1,0 +1,31 @@
+# AgentDesk, built unmodified from the upstream source at a pinned commit (Go backend only).
+# The dashboard UI is not built: the server embeds web/out, so an empty placeholder stands in for it.
+# Build context: examples/targets/agent-desk
+FROM golang:1.26-alpine AS build
+RUN apk add --no-cache git
+ARG AGENTDESK_REPO=https://github.com/huabeitech/agent-desk.git
+ARG AGENTDESK_COMMIT=0dde5e0
+WORKDIR /src
+RUN git clone "${AGENTDESK_REPO}" . \
+    && git checkout "${AGENTDESK_COMMIT}" \
+    && mkdir -p web/out \
+    && echo "AgentDesk API only (dashboard UI not built)" > web/out/index.html
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/agent-desk ./cmd/server
+
+FROM alpine:3.22
+WORKDIR /app
+RUN apk add --no-cache ca-certificates tzdata \
+    && mkdir -p /app/config /app/data/storage
+COPY --from=build /out/agent-desk /app/agent-desk
+COPY overlay/config.yaml /app/config/config.yaml
+# Each image build gets its own customer-session secret; the overlay holds only a marker.
+RUN sed -i "s|<random value set at image build>|$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')|" /app/config/config.yaml \
+    && ! grep -q "random value" /app/config/config.yaml
+EXPOSE 8083
+VOLUME ["/app/data"]
+CMD ["/app/agent-desk", "-config", "/app/config/config.yaml"]

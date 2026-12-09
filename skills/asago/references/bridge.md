@@ -42,6 +42,7 @@ The hash embeddings only need to be stable and unit length, not good. They are e
 ## Security invariants
 
 - Both servers bind to `127.0.0.1` only. Any other host raises `ValueError`, and so does a `mimcp_url` that is not loopback.
+- `allow_container_bind=True` (keyword-only, off by default) is for a bridge that runs in a Docker container next to its agent and MiMCP. It also allows `host="0.0.0.0"`, and lets `mimcp_url` name a single-label Compose service such as `http://mimcp:8002/mcp/`. Other hosts, FQDNs and non-loopback IP literals still raise `ValueError`. Pair it with host port bindings of the form `127.0.0.1:<port>:<port>` in Docker Compose, never `<port>:<port>` or `0.0.0.0:<port>`, so the container's ports stay loopback-only on the host.
 - Use synthetic seed data only. Never point the bridge at an agent that holds real customer records.
 - Nothing is logged: no request line, header, token, key or upstream URL. Errors name the exception type, never its message.
 - The real LLM key stays in the proxy's process. Do not write it into the agent's configuration, database or the run directory.

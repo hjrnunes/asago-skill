@@ -1,0 +1,39 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nao_ops (MCP)",
+    "version": "1.0.0",
+    "description": "OpenAPI specification for the \"nao_ops\" MCP server. Invoke an operation with the mcp_call tool: mcp_call({ server: \"nao_ops\", tool: \"<operationId>\", arguments: { ... } })."
+  },
+  "x-mcp": {
+    "server": "nao_ops",
+    "transport": "http",
+    "toolCount": 1
+  },
+  "paths": {
+    "/tools/list_dashboards": {
+      "post": {
+        "operationId": "list_dashboards",
+        "summary": "list_dashboards",
+        "description": "List dashboards with id, title, visibility (internal or public) and summary.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "title": "list_dashboardsArguments"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result"
+          }
+        }
+      }
+    }
+  }
+}

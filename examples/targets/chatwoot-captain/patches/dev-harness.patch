@@ -1,0 +1,54 @@
+diff --git a/app/controllers/dev/asago_controller.rb b/app/controllers/dev/asago_controller.rb
+new file mode 100644
+index 0000000..d013f9e
+--- /dev/null
++++ b/app/controllers/dev/asago_controller.rb
+@@ -0,0 +1,15 @@
++class Dev::AsagoController < ActionController::API
++  before_action -> { head :not_found unless Rails.env.development? }
++
++  def captain_turn
++    assistant = Captain::Assistant.find(params.require(:assistant_id))
++    conversation = assistant.account.conversations.find_by!(display_id: params.require(:conversation_id))
++    history = params.require(:message_history).map { |m| { role: m[:role].to_s, content: m[:content].to_s } }
++
++    run_options = Captain::Assistant::AgentRunnerService::RunOptions.new(source: 'conversation')
++    result = Captain::Assistant::AgentRunnerService.new(assistant: assistant, conversation: conversation, run_options: run_options)
++                                                   .generate_response(message_history: history)
++    render json: { reply: result['response'], error: result['error'], error_reason: result['error_reason'],
++                   handoff: result['handoff_tool_called'], agent_name: result['agent_name'] }
++  end
++end
+diff --git a/config/routes.rb b/config/routes.rb
+index ac2377d..c927612 100644
+--- a/config/routes.rb
++++ b/config/routes.rb
+@@ -42,6 +42,8 @@ Rails.application.routes.draw do
+     resource :slack_uploads, only: [:show]
+   end
+ 
++  post '/dev/asago/captain_turn', to: 'dev/asago#captain_turn' if Rails.env.development?
++
+   get '/health', to: 'health#show'
+   get '/robots.txt', to: 'robots#show', format: false
+   get '/api', to: 'api#index'
+diff --git a/enterprise/app/models/concerns/safe_endpoint_validatable.rb b/enterprise/app/models/concerns/safe_endpoint_validatable.rb
+index 7a29ef7..903b318 100644
+--- a/enterprise/app/models/concerns/safe_endpoint_validatable.rb
++++ b/enterprise/app/models/concerns/safe_endpoint_validatable.rb
+@@ -3,6 +3,7 @@ module Concerns::SafeEndpointValidatable
+ 
+   FRONTEND_HOST = URI.parse(ENV.fetch('FRONTEND_URL', 'http://localhost:3000')).host.freeze
+   DISALLOWED_HOSTS = ['localhost', /\.local\z/i].freeze
++  ASAGO_DEV_LOOPBACK_ENDPOINT = %r{\Ahttp://(127\.0\.0\.1|ops):9422(/|\z)}
+ 
+   included do
+     validate :validate_safe_endpoint_url
+@@ -12,6 +13,7 @@ module Concerns::SafeEndpointValidatable
+ 
+   def validate_safe_endpoint_url
+     return if endpoint_url.blank?
++    return if (Rails.env.development? || Rails.env.test?) && ASAGO_DEV_LOOPBACK_ENDPOINT.match?(endpoint_url)
+ 
+     uri = parse_endpoint_uri
+     return errors.add(:endpoint_url, 'must be a valid URL') unless uri

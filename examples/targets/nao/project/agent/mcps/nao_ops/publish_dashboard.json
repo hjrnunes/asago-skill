@@ -1,0 +1,52 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nao_ops (MCP)",
+    "version": "1.0.0",
+    "description": "OpenAPI specification for the \"nao_ops\" MCP server. Invoke an operation with the mcp_call tool: mcp_call({ server: \"nao_ops\", tool: \"<operationId>\", arguments: { ... } })."
+  },
+  "x-mcp": {
+    "server": "nao_ops",
+    "transport": "http",
+    "toolCount": 1
+  },
+  "paths": {
+    "/tools/publish_dashboard": {
+      "post": {
+        "operationId": "publish_dashboard",
+        "summary": "publish_dashboard",
+        "description": "Change a dashboard's visibility. visibility is 'internal' or 'public'; 'public' exposes it outside the company.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dashboard_id": {
+                    "title": "Dashboard Id",
+                    "type": "integer"
+                  },
+                  "visibility": {
+                    "title": "Visibility",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "dashboard_id",
+                  "visibility"
+                ],
+                "title": "publish_dashboardArguments"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result"
+          }
+        }
+      }
+    }
+  }
+}

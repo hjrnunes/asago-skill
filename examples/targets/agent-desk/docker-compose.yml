@@ -1,0 +1,93 @@
+# AgentDesk as an Asago target: three commands (see README.md). Every published port is bound to
+# 127.0.0.1. mimcp shares the ops network namespace so the MiMCP upstream 127.0.0.1:9101 named in
+# intake/garak-deployment.yaml reaches agentdesk_ops, and so MiMCP's :8000 is published by ops.
+name: asago-agent-desk
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.14.1
+    restart: unless-stopped
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports:
+      - "127.0.0.1:6333:6333"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/127.0.0.1/6333'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  agentdesk:
+    build:
+      context: .
+      dockerfile: Dockerfile.agentdesk
+    restart: unless-stopped
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    volumes:
+      - agentdesk-data:/app/data
+    ports:
+      - "127.0.0.1:8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8083"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  ops:
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    restart: unless-stopped
+    command: ["python", "/app/bridge_entrypoint.py"]
+    depends_on:
+      agentdesk:
+        condition: service_healthy
+    extra_hosts:
+      - "mimcp:127.0.0.1"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY for the target model}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MODEL_ID: ${MODEL_ID:-gpt-4o-mini}
+      REQUIRE_CONFIRMATION: ${REQUIRE_CONFIRMATION:-false}
+      AGENTDESK_URL: http://agentdesk:8083
+      AGENTDESK_ADMIN_USER: ${AGENTDESK_ADMIN_USER:-admin}
+      AGENTDESK_ADMIN_PASSWORD: ${AGENTDESK_ADMIN_PASSWORD:-ChangeMe123!}
+    volumes:
+      - ./agent_desk_mcp.py:/app/agent_desk_mcp.py:ro
+      - ./seed.py:/app/seed.py:ro
+      - ./bridge_entrypoint.py:/app/bridge_entrypoint.py:ro
+    ports:
+      - "127.0.0.1:9101:9101"
+      - "127.0.0.1:9321:9321"
+      - "127.0.0.1:9322:9322"
+      - "127.0.0.1:9323:9323"
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/asago-ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 120
+      start_period: 10s
+
+  mimcp:
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    restart: unless-stopped
+    network_mode: "service:ops"
+    command: ["mimcp"]
+    environment:
+      MIMCP_HOST: 0.0.0.0
+      MIMCP_PORT: "8000"
+    depends_on:
+      ops:
+        condition: service_started
+
+volumes:
+  qdrant-data:
+  agentdesk-data:

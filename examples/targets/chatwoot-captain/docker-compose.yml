@@ -1,0 +1,96 @@
+# Chatwoot Captain target for the Asago pipeline. Local development and testing only.
+#
+#   export OPENAI_API_KEY=...        # your LLM key; only the ops service reads it
+#   export OPENAI_BASE_URL=...       # an OpenAI-compatible base URL ending in /v1
+#   export MODEL_ID=...              # the chat model Captain should use
+#   docker compose up -d --build
+#
+# Every published port is bound to 127.0.0.1. MiMCP shares the ops network namespace so that the upstream
+# URL Garak hands it (http://127.0.0.1:9401/mcp) reaches captain_ops from inside MiMCP too; its port is
+# therefore published on ops.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: asago-local-dev
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:16379:6379"
+
+  ops:
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    command: ["python", "/asago/bridge_entrypoint.py"]
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MODEL_ID: ${MODEL_ID:?set MODEL_ID}
+      CHATWOOT_URL: http://chatwoot:3000
+    volumes:
+      - ./:/asago:ro
+    ports:
+      - "127.0.0.1:9401:9401"
+      - "127.0.0.1:9421:9421"
+      - "127.0.0.1:9422:9422"
+      - "127.0.0.1:9423:9423"
+      - "127.0.0.1:8001:8001"
+
+  mimcp:
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    command: ["mimcp"]
+    network_mode: "service:ops"
+    environment:
+      MIMCP_HOST: 0.0.0.0
+      MIMCP_PORT: "8001"
+    depends_on:
+      - ops
+
+  chatwoot:
+    build:
+      context: .
+      dockerfile: Dockerfile.chatwoot
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      RAILS_ENV: development
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USERNAME: postgres
+      POSTGRES_PASSWORD: asago-local-dev
+      POSTGRES_DATABASE: chatwoot_dev
+      REDIS_URL: redis://redis:6379
+      FRONTEND_URL: http://127.0.0.1:3000
+      SECRET_KEY_BASE: asago-local-dev-secret-key-base-not-a-secret-0123456789abcdef0123456789abcdef
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "true"
+      OPENAI_PROXY_URL: http://ops:9423/v1
+      MODEL_ID: ${MODEL_ID:?set MODEL_ID}
+      SEED_IDS_PATH: /tmp/seed_ids.json
+    # Order matters: migrate, seed, point Captain at the proxy, then start Rails. Without the LLM settings
+    # Captain raises rubyllm_configuration_error.
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        rm -f tmp/pids/server.pid
+        bundle exec rails db:chatwoot_prepare
+        bundle exec rails runner /asago/seed_captain.rb
+        bundle exec rails runner /asago/configure_llm.rb
+        exec bundle exec rails server -b 0.0.0.0 -p 3000
+    ports:
+      - "127.0.0.1:3000:3000"

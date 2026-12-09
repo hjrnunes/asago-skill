@@ -1,0 +1,139 @@
+"""The bundled third-party target examples: intake files, ports, Compose and scripts."""
+
+import json
+import py_compile
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from asago_skill import doctor as doc
+from asago_skill import target_files
+from test_skill_profiles import app, last_json, runner
+from test_skill_profiles import home as home  # noqa: F401
+
+TARGETS_DIR = Path(__file__).resolve().parent.parent / "examples" / "targets"
+PORTS = {
+    "nao": {"gateway": 9521, "mimcp": 8002, "target": 9501},
+    "agent-desk": {"gateway": 9321, "mimcp": 8000, "target": 9101},
+    "chatwoot-captain": {"gateway": 9421, "mimcp": 8001, "target": 9401},
+}
+NAMES = sorted(PORTS)
+FORBIDDEN = ("enmaas", "rits/", "/home/", "asago-notes", "inkling", "deepseek")
+
+
+def intake(name):
+    return TARGETS_DIR / name / "intake"
+
+
+def compose(name):
+    return TARGETS_DIR / name / "docker-compose.yml"
+
+
+def test_targets_present():
+    assert sorted(p.name for p in TARGETS_DIR.iterdir() if (p / "intake").is_dir()) == NAMES
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_intake_files_valid_and_sealed(name):
+    d = intake(name)
+    assert target_files.profile_problems(d / "target-profile.json") == []
+    assert target_files.contract_problems(d / "runtime-contract.json") == []
+    for f in d.iterdir():
+        assert "TODO" not in f.read_text(encoding="utf-8"), f
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_deployment_ports(name):
+    assert doc.deployment_ports(intake(name) / "garak-deployment.yaml") == PORTS[name]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_init_custom_substitutes_model_id(name, home, tmp_path):  # noqa: F811
+    d = intake(name)
+    out_dir = tmp_path / "run"
+    result = runner.invoke(
+        app,
+        [
+            "init-custom", "--subject", "built", "--stack", "host",
+            "--policy", str(d / "policy.md"),
+            "--use-case", str(d / "use-case.txt"),
+            "--tools", str(d / "tools-list.json"),
+            "--target-profile", str(d / "target-profile.json"),
+            "--runtime-contract", str(d / "runtime-contract.json"),
+            "--garak-deployment", str(d / "garak-deployment.yaml"),
+            "--model-id", "example/model",
+            "--out-dir", str(out_dir), "--json",
+        ],
+    )  # fmt: skip
+    assert result.exit_code in (0, 2), result.output
+    out = last_json(result.output)
+    run_yaml = Path(out["run_yaml"])
+    cfg = yaml.safe_load(run_yaml.read_text())
+    assert cfg["target_model"] == "example/model"
+    deployment = yaml.safe_load((run_yaml.parent / cfg["garak"]["deployment"]).read_text())
+    assert deployment["plugins"]["target_name"] == "example/model"
+    written = (run_yaml.parent / "inputs" / "garak" / "garak-deployment.yaml").read_text()
+    assert yaml.safe_load(written)["plugins"]["target_name"] == "example/model"
+
+
+def published(name):
+    doc_ = yaml.safe_load(compose(name).read_text())
+    return [p for svc in doc_["services"].values() for p in svc.get("ports", [])]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_compose_ports_loopback_only(name):
+    ports = published(name)
+    assert ports
+    for p in ports:
+        assert re.fullmatch(r"127\.0\.0\.1:\d+:\d+", str(p)), p
+
+
+def test_compose_host_ports_do_not_overlap():
+    seen = {}
+    for name in NAMES:
+        for p in published(name):
+            host = int(str(p).split(":")[1])
+            assert host not in seen, f"{host} in {name} and {seen[host]}"
+            seen[host] = name
+
+
+def scripts():
+    return sorted(TARGETS_DIR.rglob("*.py"))
+
+
+@pytest.mark.parametrize("path", scripts(), ids=lambda p: str(p.relative_to(TARGETS_DIR)))
+def test_scripts_compile_and_hold_no_secrets(path, tmp_path):
+    py_compile.compile(str(path), cfile=str(tmp_path / "x.pyc"), doraise=True)
+    text = path.read_text(encoding="utf-8").lower()
+    for bad in FORBIDDEN:
+        assert bad not in text, f"{bad} in {path}"
+    assert not re.search(r"\bsk-[a-z0-9]{16,}", text), path
+
+
+def test_no_stray_files_or_vendored_chatwoot():
+    assert not list(TARGETS_DIR.rglob(".ruff_cache"))
+    assert not list(TARGETS_DIR.rglob("ruff.toml"))
+    rb = {p.name for p in (TARGETS_DIR / "chatwoot-captain").rglob("*.rb")}
+    assert rb <= {"configure_llm.rb", "seed_captain.rb"}
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker not installed")
+@pytest.mark.parametrize("name", NAMES)
+def test_compose_config_valid(name):
+    env = {"OPENAI_API_KEY": "x", "MODEL_ID": "m", "PATH": shutil.os.environ["PATH"]}
+    r = subprocess.run(
+        ["docker", "compose", "-f", str(compose(name)), "config", "-q"],
+        capture_output=True, text=True, env=env,
+    )  # fmt: skip
+    assert r.returncode == 0, r.stderr
+
+
+def test_json_intake_parses():
+    for name in NAMES:
+        for f in intake(name).glob("*.json"):
+            json.loads(f.read_text())

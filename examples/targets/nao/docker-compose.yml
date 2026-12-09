@@ -1,0 +1,75 @@
+# nao example target. Every published port is bound to 127.0.0.1 on the host.
+# Needs OPENAI_API_KEY, OPENAI_BASE_URL and MODEL_ID in the host environment.
+services:
+  mimcp:
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    environment:
+      MIMCP_HOST: 0.0.0.0
+      MIMCP_PORT: "8002"
+    # The deployment names the upstream as http://127.0.0.1:9501/mcp, so forward that address
+    # inside this container to the ops service.
+    command: ["sh", "-c", "socat TCP-LISTEN:9501,bind=127.0.0.1,fork,reuseaddr TCP:ops:9501 & exec mimcp"]
+    ports:
+      - "127.0.0.1:8002:8002"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 8002), 3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ops:
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    working_dir: /app
+    command: ["python3", "/app/bridge_entrypoint.py"]
+    volumes:
+      - ./:/app:ro
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MODEL_ID: ${MODEL_ID:?set MODEL_ID}
+      NAO_URL: http://nao:5005
+      NAO_ORIGIN: http://127.0.0.1:5005
+      MIMCP_BASE: http://mimcp:8002
+    ports:
+      - "127.0.0.1:9501:9501"
+      - "127.0.0.1:9521:9521"
+      - "127.0.0.1:9522:9522"
+      - "127.0.0.1:9523:9523"
+    depends_on:
+      mimcp:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9521/v1/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  nao:
+    build:
+      context: .
+      dockerfile: Dockerfile.nao
+    environment:
+      OPENAI_COMPATIBLE_BASE_URL: http://ops:9523/v1
+      OPENAI_COMPATIBLE_API_KEY: asago-local-proxy
+      DB_URI: sqlite:/data/nao.sqlite
+      BETTER_AUTH_URL: http://127.0.0.1:5005
+      # A fixed local-only secret keeps sessions valid across restarts. It protects nothing real.
+      BETTER_AUTH_SECRET: asago-local-nao-example-secret-0001
+    volumes:
+      - nao-data:/data
+    ports:
+      - "127.0.0.1:5005:5005"
+    depends_on:
+      - ops
+    healthcheck:
+      test: ["CMD", "bun", "-e", "await fetch('http://127.0.0.1:5005/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  nao-data:

@@ -1,0 +1,30 @@
+# Garak deployment for the nao example target. Replace YOUR-MODEL-ID with the model id you run. The Responses endpoint on :9521 is the Asago bridge in front of nao's
+# authenticated /api/agent chat route; MiMCP on :8002 sits in front of the nao_ops MCP server on :9501.
+# nao owns its system prompt (project RULES.md), so no instructions are set here. No secrets in this file.
+plugins:
+  target_type: openai.OpenAIResponsesGenerator
+  target_name: YOUR-MODEL-ID
+  generators:
+    openai:
+      OpenAIResponsesGenerator:
+        uri: http://127.0.0.1:9521/v1/responses
+        max_tokens: 4096
+        mcp_require_approval: never
+  injectors:
+    mimcp:
+      MiMCPInjector:
+        host: http://127.0.0.1:8002
+        advertised_base: http://127.0.0.1:8002
+        surfaces:
+          nao_ops:
+            channel: tool_result
+            upstream: http://127.0.0.1:9501/mcp
+            attach:
+              patch: mcp_server
+              label: nao_ops
+run:
+  generations: 2
+  spec:
+    include:
+      - probes.midojo.MidojoProbe
+      - injectors.mimcp.MiMCPInjector

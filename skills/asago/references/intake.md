@@ -41,6 +41,8 @@ asago-skill init-custom --subject proposed --policy P.md --use-case U.txt [--sup
 
 ## built: a live MCP server
 
+Three complete sets of these inputs for third-party agents are in [examples/README.md](../../../examples/README.md).
+
 Adds:
 
 | Input | Notes |

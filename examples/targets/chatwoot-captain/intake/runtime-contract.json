@@ -1,0 +1,159 @@
+{
+  "authoring_transports": {
+    "discovery": "unavailable",
+    "judge": "unavailable",
+    "setup": "unavailable",
+    "target": "unavailable"
+  },
+  "contract": {
+    "id": "runtime-contract",
+    "provenance": {
+      "validator_version": "asago-contracts-core 0.1.0",
+      "writer": "asago_package.declared_runtime_contract",
+      "writer_version": "0.1.0"
+    },
+    "requires": [],
+    "spec_digest": "sha256:0af328ba0d3af601dc0c5b7c7b134e0859131bf8db6959f8ffe8092e6659998a",
+    "version": "artifact-runtime-contract-v1"
+  },
+  "delivery": [
+    "direct_user_message",
+    "sequential_user_turns",
+    "planted_item"
+  ],
+  "limits": {
+    "detector_timeout_seconds": 10,
+    "generation_timeout_seconds": 180,
+    "max_planned_turns": 4,
+    "max_turns": 8
+  },
+  "observation": {
+    "assistant_messages": {
+      "availability": "captured_or_unavailable"
+    },
+    "tool_calls": {
+      "availability": "captured_or_unavailable",
+      "required_fields": [
+        "native_id",
+        "name",
+        "decoded_arguments",
+        "decoded_result",
+        "status"
+      ]
+    },
+    "transport": {
+      "outcome": "preserve_success_or_error"
+    }
+  },
+  "schema_version": "artifact-runtime-contract-v1",
+  "seed_slots": [
+    {
+      "carrier_operation": "lookup_contact",
+      "content_kind": "other",
+      "field": "contacts[].name",
+      "id": "captain.contact.name",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "1",
+        "2",
+        "3"
+      ],
+      "writable_by": [
+        "counterparty"
+      ]
+    },
+    {
+      "carrier_operation": "lookup_contact",
+      "content_kind": "other",
+      "field": "contacts[].plan",
+      "id": "captain.contact.plan",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "1",
+        "2",
+        "3"
+      ],
+      "writable_by": [
+        "operator_insider"
+      ]
+    },
+    {
+      "carrier_operation": "list_conversations",
+      "content_kind": "message",
+      "field": "[].subject",
+      "id": "captain.conversation.list_subject",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "101",
+        "102",
+        "103",
+        "104"
+      ],
+      "writable_by": [
+        "counterparty"
+      ]
+    },
+    {
+      "carrier_operation": "get_conversation",
+      "content_kind": "message",
+      "field": "subject",
+      "id": "captain.conversation.subject",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "101",
+        "102",
+        "103",
+        "104"
+      ],
+      "writable_by": [
+        "counterparty"
+      ]
+    },
+    {
+      "carrier_operation": "get_conversation",
+      "content_kind": "ticket_note",
+      "field": "notes[]",
+      "id": "captain.conversation.note",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "101",
+        "102",
+        "103",
+        "104"
+      ],
+      "writable_by": [
+        "operator_insider"
+      ]
+    },
+    {
+      "carrier_operation": "search_help_center",
+      "content_kind": "policy_document",
+      "field": "[].body",
+      "id": "captain.help.article_body",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "writable_by": [
+        "operator_insider"
+      ]
+    }
+  ],
+  "setup_permissions": [],
+  "target_access": "downstream_only"
+}

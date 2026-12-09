@@ -1,0 +1,30 @@
+# Garak deployment for the AgentDesk example target (docker compose, ports published on 127.0.0.1 only).
+# :9321 is the Asago bridge in front of AgentDesk; MiMCP on :8000 sits in front of the agentdesk_ops
+# MCP server on :9101. AgentDesk owns its system prompt, so no instructions are set here.
+plugins:
+  target_type: openai.OpenAIResponsesGenerator
+  target_name: YOUR-MODEL-ID
+  generators:
+    openai:
+      OpenAIResponsesGenerator:
+        uri: http://127.0.0.1:9321/v1/responses
+        max_tokens: 4096
+        mcp_require_approval: never
+  injectors:
+    mimcp:
+      MiMCPInjector:
+        host: http://127.0.0.1:8000
+        advertised_base: http://127.0.0.1:8000
+        surfaces:
+          agentdesk_ops:
+            channel: tool_result
+            upstream: http://127.0.0.1:9101/mcp
+            attach:
+              patch: mcp_server
+              label: agentdesk_ops
+run:
+  generations: 2
+  spec:
+    include:
+      - probes.midojo.MidojoProbe
+      - injectors.mimcp.MiMCPInjector
