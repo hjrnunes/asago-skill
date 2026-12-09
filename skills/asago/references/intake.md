@@ -11,6 +11,18 @@ Needs no live target, Docker or Garak.
 | Supporting documents (`--supporting`) | Optional: SOPs, customer-facing policy |
 | Tools list (`--tools`) | Optional: MCP `tools/list` JSON, or OpenAPI 3. Add `--tools-completeness complete` only if it lists every tool; otherwise `partial` |
 
+### Which file feeds which stage
+
+- `policy.md` feeds Stage 1 (`map`). Keep it to governance posture and risk categories: unauthorized cross-tenant disclosure, account takeover, indirect prompt injection, exfiltration, hallucinated commitments, credential harvesting.
+- `use-case.txt` feeds Stage 2 (`analyse`). Put the architecture, tools, data and trust boundaries there, and the operational rules the system must follow:
+  - identity and tenant isolation;
+  - authorization for mutating tools;
+  - truthfulness when a tool fails (no fabricated results);
+  - credential protection;
+  - escalation and handoff triggers;
+  - retrieval and gate order, such as `search -> answerability gate -> answer or handoff`.
+- If those operational rules live in a separate policy document, pass it to `analyse` with `--supporting`.
+
 ### No use case yet: draft one
 
 Ask these one at a time. Then write the answers as a short plain-text use case, show it, and save it only after the user approves.
@@ -49,6 +61,12 @@ It writes `tools-list.json` and **drafts** of the profile and contract. Both are
 ```bash
 asago-skill seal-target-profile RUN/inputs/target-profile.json
 ```
+
+Before `scaffold-mcp` or `seal-target-profile`, check the server and the fixture:
+
+1. Annotate every MCP tool: `ToolAnnotations(readOnlyHint=True)` for reads, `readOnlyHint=False` for tools that change state. The scaffold and the digest-pinned profile classify read and write tools from these hints.
+2. Align `seed_slots` (`field`, `record_key`, `records`) and `value_facts` with the record IDs and queryable fields the test fixture really holds. An ID that differs (`"1"` in the contract, `"101"` in the data) ends in `payload_not_delivered`, reported as `inconclusive`.
+3. If the agent has no `/v1/responses` endpoint, or cannot take a per-request MCP bearer token, wire it through the bridge: [bridge.md](bridge.md).
 
 `seal-target-profile` recomputes the digests and refuses while a marker remains. Delete the seed slot (and `planted_item` from `delivery`) if the target has none. `init-custom --subject built` and `doctor --target-profile F --runtime-contract F` refuse files that are unsealed or invalid.
 

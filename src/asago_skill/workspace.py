@@ -173,6 +173,12 @@ def resolve_garak(
     return cmd, notes
 
 
+def _is_workspace(path: Path) -> bool:
+    """True when `path` holds at least one pipeline repository as a subfolder."""
+    repos = {ORCH[0], *(repo for repo, _, _ in TOOLS.values())}
+    return any((path / repo).is_dir() for repo in repos)
+
+
 def resolve_toolchain(
     workspace: Path | None = None,
     garak_cmd: str | None = None,
@@ -180,15 +186,29 @@ def resolve_toolchain(
 ) -> Toolchain:
     commands: dict[str, list[str]] = {}
     notes: list[str] = []
+    bindir = Path(sys.executable).parent
     if workspace:
         workspace = workspace.expanduser().resolve()
+        if not _is_workspace(workspace):
+            if not all((bindir / exe).exists() for _, exe, _ in TOOLS.values()):
+                raise InputError(
+                    f"{workspace} holds no pipeline repository checkouts "
+                    f"({', '.join(sorted({repo for repo, _, _ in TOOLS.values()}))}), and this "
+                    "environment has no installed stack; pass the folder that contains them or "
+                    "run `uv sync --extra stack`"
+                )
+            notes.append(
+                f"{workspace} holds no pipeline repository checkouts; using the installed stack "
+                f"in {bindir}"
+            )
+            workspace = None
+    if workspace:
         for key, (repo, exe, lead) in TOOLS.items():
             commands[key] = [str(_venv_bin(workspace / repo) / exe), *lead]
         orch = str(_venv_bin(workspace / ORCH[0]) / ORCH[1])
         nexus = find_nexus_dir(_workspace_sites(workspace))
         mode = "workspace"
     else:
-        bindir = Path(sys.executable).parent
         for key, (_, exe, lead) in TOOLS.items():
             path = bindir / exe
             commands[key] = [str(path if path.exists() else exe), *lead]

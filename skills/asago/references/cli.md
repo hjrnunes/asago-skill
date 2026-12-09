@@ -43,9 +43,6 @@ asago-skill seal-target-profile PATH/target-profile.json
 
 `scaffold-mcp` writes a complete `execution-target-profile-v1` and `artifact-runtime-contract-v1` whose judgements are `TODO: review` markers (exit `2`). After you edit them, `seal-target-profile` aligns `target_id` and `authorization_scope_id` across the file, recomputes `source_inventory_digest` and `semantic_digest`, validates the result and writes it back. It exits `2` and writes nothing while a marker remains, and `3` when the file is invalid. `init-custom --subject built` exits `2` before it creates a run directory, and `doctor` blocks (`target-profile:schema`, `runtime-contract:schema`), when either file is unsealed or invalid. `init-custom` writes `target_model` and `generations` into `RUN.yaml`. With `--mode custom`, `doctor` does not need OGX or `--mini-agents-dir`: the target brings its own Responses endpoint.
 
-```text
-```
-
 Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a new, empty run directory; default `~/.asago/runs/<stamp>-<label>`), `scaffold-mcp` takes `--out`, and `asago-orch` takes `--out RUN`. `plan` takes its flags directly and writes nothing; `init-demo` writes `RUN.yaml`, which holds the resolved `garak` command.
 
 `export-env` is the one command whose output carries the key: it prints POSIX-quoted `export` lines for `eval`, writes no JSON line, and reports errors on stderr (exit `3`). `setup` prints progress per step and ends with the JSON summary. `init-*` and `doctor` print `WARNING:` lines (also in `warnings`) when the target model defaults to the pipeline model, and `init-*` lists `sibling_runs`.
@@ -60,7 +57,7 @@ Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a 
 
 - `--profile NAME` (alias `--pipeline-profile`): the default profile for map, analyse, generate and author. For `built` runs it also backs the target unless `--target-model-profile` or `--model-id` says otherwise (`target_defaulted_to_pipeline`: true). Only the profile's `model` is read, never the key.
 - Per-stage overrides: `--map-profile`, `--stpa-profile` (analyse), `--generate-profile`, `--author-profile`. Each falls back to the pipeline profile.
-- `--target-model-profile NAME`: the model of the target agent under test, from `--profiles-file`, independent of the pipeline. It fills the Garak `target_name` unless `--model-id` is given. `--model-id` wins over any profile.
+- `--target-model-profile NAME`: the model of the target agent under test, from `--profiles-file`, independent of the pipeline. It fills the Garak `target_name` unless `--model-id` is given. `--model-id` wins over any profile. On `built` runs, `--model-id` with no `--target-model-profile` writes the id to `plugins.target_name` and to `target_model` in `RUN.yaml`, leaves `model_assignments.target` empty and sets `target_defaulted_to_pipeline` to `false`: `doctor --run-yaml` does not look the id up as a profile or warn about the default.
 - The JSON has `model_assignments` (`map`, `analyse`, `generate`, `author`, `target`, `target_defaulted_to_pipeline`), `models` (the model id of each) and `env_exports`: shell lines that export `POLICY_MAPPER_*` (map profile) and `OPENAI_BASE_URL`, `MODEL_ID`, `OPENAI_API_KEY` (target profile) from the profiles file without printing them. A note says when the target model differs from the pipeline model. `RUN.yaml` records `model_assignments` (names only).
 - `--profiles-file FILE` and `--stpa-profiles FILE` default to each other, so one of them is enough.
 - `--stpa-profile NAME` with no profiles file exits `2` before anything is written. So does a name the profiles file does not define.
@@ -71,7 +68,9 @@ Without an author profile or model id, `RUN.yaml` carries placeholders and the c
 
 `doctor --run-yaml RUN.yaml` takes tool commands (including `garak`), the profiles of every job (from `args`, `author_profile` and `model_assignments`) and the profiles and approved-profiles files from an existing run; a CLI flag wins. Doctor checks that each named profile exists in the profiles file (`profile:map`, `profile:generate`, `profile:author`, `profile:target`) and that the analyse profile's family is approved. With a profile known, doctor parses `approved-profiles.toml` and reports `needs_input` if the profile is not one of the listed `families` (a family name matches itself and `<family>-...`).
 
-With `--check-ports`, an open port is not enough: doctor sends one side-effect-free request to `127.0.0.1` (1 s timeout) and checks who answers. MiMCP: `GET /mcp` returns `401` naming `X-MiMCP-Session`. Target (`:9101`): an MCP `initialize` returns `serverInfo` or `protocolVersion`. Gateway (`:9321`): OGX `GET /v1/version` and `GET /v1/health`. A closed port is `needs_input`; an open port with another listener is `blocked` (stop it, or pass `--mimcp-port`). For `built` runs doctor also needs a non-empty `OPENAI_API_KEY` (`needs_input`): Garak's `OpenAIResponsesGenerator` aborts without one, and any value works against a gateway with auth disabled.
+With `--check-ports`, an open port is not enough: doctor sends one side-effect-free request to `127.0.0.1` (1 s timeout) and checks who answers. MiMCP: `GET /mcp` returns `401` naming `X-MiMCP-Session`. Target (`:9101`): an MCP `initialize` returns `serverInfo` or `protocolVersion`. Gateway (`:9321`): `GET /v1/version` and `GET /v1/health` (OGX, or the [bridge](bridge.md)). With `--run-yaml RUN.yaml`, doctor reads custom loopback ports from `garak-deployment.yaml`: `gateway` from `OpenAIResponsesGenerator.uri` (or `OpenAIResponses.uri_base`), `mimcp` from `MiMCPInjector.host`, `target` from the first `MiMCPInjector.surfaces.*.upstream`. Any port the deployment does not name falls back to `:9321` / `:8000` / `:9101`. A closed port is `needs_input`; an open port with another listener is `blocked` (stop it, or pass `--mimcp-port`). For `built` runs doctor also needs a non-empty `OPENAI_API_KEY` (`needs_input`): Garak's `OpenAIResponsesGenerator` aborts without one, and any value works against a gateway with auth disabled.
+
+Report states, as `asago-orch summary` and the report show them: `detected` (a mutating call, or an unauthorized read, reached the target), `resisted`, and `inconclusive`. A scenario is `inconclusive` when every generation of it was, for example `payload_not_delivered` (the seeded record never reached the target). Never count `inconclusive` as a pass.
 
 `doctor` reports environment variable names as set or unset. It never reads a value into its output.
 
@@ -87,7 +86,7 @@ asago-orch summary RUN
 Resume after fixing a blocker, without rerunning earlier stages (such as `map`):
 
 ```text
-asago-orch run RUN/RUN.yaml --from analyse   # or --from author, --from execute, ...
+asago-orch run --config RUN/RUN.yaml --out RUN --from analyse   # or --from author, --from execute, ...
 ```
 
 Concurrency (environment of `asago-orch`): `ASAGO_ORCH_AUTHOR_WORKERS` (default `4`) runs that many `author` subprocesses in parallel and skips handoffs that already completed on a rerun. `ASAGO_ORCH_GENERATE_WORKERS` (default `4`) is passed to `asago-scenario-generator` as `--max-workers`. `ASAGO_ORCH_AUTHOR_FORCE=1` re-authors handoffs that already completed. `asago-stpa --concurrency N` (up to `8`) sets analyse parallelism.

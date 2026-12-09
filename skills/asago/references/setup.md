@@ -20,7 +20,7 @@ Tier 3 clones mini-agents to `~/.local/share/asago/mini-agents` (or `$ASAGO_MINI
 
 ### Local checkouts instead
 
-If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mini-agents/`, ...) each with its own `.venv`, add `--workspace DIR` to `doctor`, `init-demo` and `init-custom`. `RUN.yaml` then points at `DIR/<repo>/.venv/bin/*` and nothing is cloned or installed. `init-demo` also reads the cases from `DIR/mini-agents/`. Without `--workspace`, pass `--mini-agents-dir DIR` or set `$ASAGO_MINI_AGENTS_DIR`; with neither, it uses the installed `mini-agents` package, whose wheel carries `cases/` and `declarations/` (`mini_agents.cases_dir()`, `mini_agents.declarations_dir()`), and starts the host stack with the current Python.
+If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mini-agents/`, ...) each with its own `.venv`, add `--workspace DIR` to `doctor`, `init-demo` and `init-custom`. `RUN.yaml` then points at `DIR/<repo>/.venv/bin/*` and nothing is cloned or installed. `init-demo` also reads the cases from `DIR/mini-agents/`. A `--workspace` folder with none of those repositories in it (for example the skill checkout itself) is not a workspace: with the stack installed (`uv sync --extra stack`) the commands come from the current environment and `init-*` notes it; otherwise the command exits `3`. Without `--workspace`, pass `--mini-agents-dir DIR` or set `$ASAGO_MINI_AGENTS_DIR`; with neither, it uses the installed `mini-agents` package, whose wheel carries `cases/` and `declarations/` (`mini_agents.cases_dir()`, `mini_agents.declarations_dir()`), and starts the host stack with the current Python.
 
 ## Pins
 
@@ -38,6 +38,10 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | MiMCP (`garak-env`; `hjrnunes/MiMCP`, branch `feat/list-item-patch`) | `3a7f7af9` |
 
 The producer and the consumer share two packages (`asago-contracts-core`, `asago-handoff`) that live inside the producer repository. The consumer names them by a sibling path, which does not work from a git pin, so `pyproject.toml` lists them as git sub-directory overrides at the producer's pinned revision.
+
+## Third-party targets
+
+To run Garak against your own agent, see [bridge.md](bridge.md). `asago_skill.bridge` is standard library only, so it works in the light install (`uv sync`).
 
 ## Garak plugins
 
