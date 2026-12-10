@@ -14,11 +14,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from http.client import HTTPConnection
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import yaml
 
 from . import setup_cmd, target_files
+from ._mcp_http import initialize_payload, json_or_sse
 from .prefilter import (
     HTTP_PROVIDERS,
     LAYA_INSTALL,
@@ -33,9 +33,10 @@ from .workspace import (
     BI_ENCODER_ENV,
     CROSS_ENCODER_ENV,
     DEFAULT_MIMCP_PORT,
+    DeploymentInfo,
     Toolchain,
     format_retrieval_models,
-    mimcp_port_of_deployment,
+    load_deployment,
     profiles_file_problem,
     read_profile_entry,
     repo_root,
@@ -47,18 +48,7 @@ OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
 EXIT_PASS, EXIT_ERROR, EXIT_REVIEW, EXIT_BLOCKED = 0, 1, 2, 3
 
 HTTP_TIMEOUT = 1.0
-MCP_INITIALIZE = json.dumps(
-    {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-03-26",
-            "capabilities": {},
-            "clientInfo": {"name": "asago-doctor", "version": "0"},
-        },
-    }
-).encode()
+MCP_INITIALIZE = json.dumps(initialize_payload("asago-doctor")).encode()
 PORTS = {"gateway": 9321, "mimcp": DEFAULT_MIMCP_PORT, "target": 9101}
 # Names only: a value is never read into a report.
 ENV_MAP = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_KEY")
@@ -618,55 +608,6 @@ def check_job_profiles(
         )
 
 
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
-
-
-def _loopback_port(value: object) -> int | None:
-    """The explicit port of a loopback URL; None for any other host, or no port."""
-    if not isinstance(value, str):
-        return None
-    try:
-        parts = urlsplit(value)
-        host, port = parts.hostname, parts.port
-    except ValueError:
-        return None
-    return port if host in LOOPBACK_HOSTS and port else None
-
-
-def deployment_ports(path: Path) -> dict[str, int]:
-    """Loopback ports a garak deployment names: gateway, mimcp and target, when each is explicit."""
-    try:
-        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
-        return {}
-    plugins = doc.get("plugins") if isinstance(doc, dict) else None
-    if not isinstance(plugins, dict):
-        return {}
-
-    def section(group: str, *names: str) -> dict:
-        node = plugins.get(group)
-        for name in names:
-            node = node.get(name) if isinstance(node, dict) else None
-        return node if isinstance(node, dict) else {}
-
-    gateway = None
-    for name in ("OpenAIResponsesGenerator", "OpenAIResponses"):
-        node = section("generators", "openai", name)
-        gateway = _loopback_port(node.get("uri")) or _loopback_port(node.get("uri_base"))
-        if gateway:
-            break
-    found = {"gateway": gateway}
-    injector = section("injectors", "mimcp", "MiMCPInjector")
-    found["mimcp"] = _loopback_port(injector.get("host"))
-    surfaces = injector.get("surfaces")
-    entries = list(surfaces.values()) if isinstance(surfaces, dict) else surfaces
-    for entry in entries if isinstance(entries, list) else []:
-        if isinstance(entry, dict):
-            found["target"] = _loopback_port(entry.get("upstream"))
-            break
-    return {name: port for name, port in found.items() if port}
-
-
 def run_yaml_settings(path: Path) -> dict:
     """What doctor takes from an existing RUN.yaml: tool commands and the analyse profile args."""
     doc = yaml.safe_load(Path(path).expanduser().read_text(encoding="utf-8")) or {}
@@ -698,19 +639,20 @@ def run_yaml_settings(path: Path) -> dict:
 
     garak_cfg = doc.get("garak") if isinstance(doc.get("garak"), dict) else {}
     deployment = garak_cfg.get("deployment")
-    port = mimcp_port_of_deployment(base / deployment) if deployment else None
-    ports = (
-        deployment_ports(base / deployment) if isinstance(deployment, str) and deployment else {}
+    info = (
+        load_deployment(base / deployment)
+        if isinstance(deployment, str) and deployment
+        else DeploymentInfo()
     )
     adaptive = garak_cfg.get("adaptive") if isinstance(garak_cfg.get("adaptive"), dict) else None
     return {
         "adaptive": adaptive,
-        "ports": ports,
+        "ports": info.ports(),
         "target_profile": resolved(doc.get("target_profile")),
         "runtime_contract": resolved(doc.get("runtime_contract")),
         "prefilter_profile": str(base / prefilter) if prefilter else None,
         "target_defaulted": bool(assigned.get("target_defaulted_to_pipeline")),
-        "mimcp_port": port,
+        "mimcp_port": info.mimcp_port,
         "commands": commands,
         "stpa_profile": value("--profile"),
         "profiles": profiles,
@@ -781,20 +723,6 @@ def check_stack(
             check_port(report, name, port, probes, mode)
 
 
-def _json_or_sse(text: str) -> dict | None:
-    """The JSON object in a plain JSON body or in the first `data:` line of an SSE body."""
-    candidates = [text.strip()]
-    candidates += [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
-    for raw in candidates:
-        try:
-            doc = json.loads(raw)
-        except ValueError:
-            continue
-        if isinstance(doc, dict):
-            return doc
-    return None
-
-
 def _is_mimcp(probes: Probes, port: int) -> bool:
     # Starlette mounts `/mcp` with a 307 redirect to `/mcp/`; probe `/mcp/` first.
     for path in ("/mcp/", "/mcp"):
@@ -809,7 +737,7 @@ def _is_target(probes: Probes, port: int) -> bool:
     got = probes.http("POST", port, "/mcp", MCP_INITIALIZE, headers)
     if got is None or got[0] != 200:
         return False
-    result = (_json_or_sse(got[1]) or {}).get("result")
+    result = (json_or_sse(got[1]) or {}).get("result")
     return isinstance(result, dict) and ("serverInfo" in result or "protocolVersion" in result)
 
 
@@ -819,7 +747,7 @@ def _is_gateway(probes: Probes, port: int) -> bool:
     health = probes.http("GET", port, "/v1/health", None, {})
     if version is None or health is None or version[0] != 200 or health[0] != 200:
         return False
-    v, h = _json_or_sse(version[1]) or {}, _json_or_sse(health[1]) or {}
+    v, h = json_or_sse(version[1]) or {}, json_or_sse(health[1]) or {}
     return isinstance(v.get("version"), str) and isinstance(h.get("status"), str)
 
 

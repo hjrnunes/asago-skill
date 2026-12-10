@@ -20,7 +20,13 @@ from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
 from asago_skill import profiles as skill_profiles
 from asago_skill.prefilter import validate_prefilter_profile
-from asago_skill.workspace import InputError, NeedsInput, resolve_jobs, resolve_mimcp_port
+from asago_skill.workspace import (
+    InputError,
+    NeedsInput,
+    profile_model,
+    resolve_jobs,
+    resolve_mimcp_port,
+)
 
 app = typer.Typer(add_completion=False, help="Blind runner and deterministic gold-set scorer.")
 Domain = Enum("Domain", {d: d for d in DOMAINS}, type=str)
@@ -257,7 +263,7 @@ def _model_env(
     model = model_id or target_env.get("MODEL_ID") or os.environ.get("MODEL_ID")
     defaulted = False
     if not model and pipeline and profiles_file:
-        model = skill_profiles.model_of(profiles_file, pipeline)
+        model = profile_model(profiles_file, pipeline)
         defaulted = bool(model)
     return map_env, target_env, model, defaulted
 

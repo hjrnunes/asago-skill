@@ -24,6 +24,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlsplit
 
+from ._mcp_http import initialize_payload, json_or_sse
+
 LOOPBACK = "127.0.0.1"
 MAX_BODY = 16 * 1024 * 1024
 CHUNK = 8192
@@ -42,7 +44,6 @@ HOP_BY_HOP = frozenset(
     }
 )
 TextParts = ("input_text", "output_text", "text")
-MCP_PROTOCOL = "2025-03-26"
 
 
 @dataclass(frozen=True)
@@ -151,19 +152,6 @@ def parse_input(payload: dict) -> tuple[str, list[dict]]:
     if isinstance(payload.get("instructions"), str) and payload["instructions"]:
         history.insert(0, {"role": "system", "content": payload["instructions"]})
     return messages[last]["content"], history
-
-
-def _json_or_sse(text: str) -> dict | None:
-    candidates = [text.strip()]
-    candidates += [line[5:].strip() for line in text.splitlines() if line.startswith("data:")]
-    for raw in candidates:
-        try:
-            doc = json.loads(raw)
-        except ValueError:
-            continue
-        if isinstance(doc, dict):
-            return doc
-    return None
 
 
 class _Quiet(BaseHTTPRequestHandler):
@@ -428,7 +416,7 @@ class BridgeServer:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as resp:  # noqa: S310
                 text = resp.read().decode("utf-8", "replace")
-                return _json_or_sse(text), resp.headers.get("Mcp-Session-Id")
+                return json_or_sse(text), resp.headers.get("Mcp-Session-Id")
         except urllib.error.HTTPError as exc:
             exc.close()
             raise RuntimeError(f"MiMCP answered HTTP {exc.code}") from None
@@ -437,16 +425,7 @@ class BridgeServer:
         assert token
         doc, session = self._mcp_post(
             token,
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": MCP_PROTOCOL,
-                    "capabilities": {},
-                    "clientInfo": {"name": "asago-bridge", "version": "0"},
-                },
-            },
+            initialize_payload("asago-bridge"),
             None,
         )
         if doc is None or "error" in doc:

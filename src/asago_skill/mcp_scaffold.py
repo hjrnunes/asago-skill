@@ -8,8 +8,8 @@ import urllib.request
 from pathlib import Path
 
 from . import target_files
+from ._mcp_http import MCP_PROTOCOL_VERSION, initialize_payload, json_or_sse
 
-PROTOCOL_VERSION = "2025-06-18"
 TODO = target_files.TODO
 
 
@@ -17,22 +17,20 @@ class McpError(Exception):
     """The endpoint could not be introspected."""
 
 
-def _parse_body(raw: str, content_type: str) -> dict:
-    if "text/event-stream" in content_type:
-        for line in raw.splitlines():
-            if line.startswith("data:") and line[5:].strip():
-                message = json.loads(line[5:].strip())
-                if "result" in message or "error" in message:
-                    return message
-        raise McpError("the event stream held no JSON-RPC response")
-    return json.loads(raw) if raw.strip() else {}
+def _parse_body(raw: str) -> dict:
+    if not raw.strip():
+        return {}
+    body = json_or_sse(raw)
+    if body is None:
+        raise McpError("the response held no JSON-RPC message")
+    return body
 
 
 def _post(url: str, payload: dict, session: str | None, timeout: float) -> tuple[dict, str | None]:
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
-        "MCP-Protocol-Version": PROTOCOL_VERSION,
+        "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
     }
     if session:
         headers["Mcp-Session-Id"] = session
@@ -42,7 +40,7 @@ def _post(url: str, payload: dict, session: str | None, timeout: float) -> tuple
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             raw = response.read().decode("utf-8", "replace")
-            body = _parse_body(raw, response.headers.get("Content-Type", ""))
+            body = _parse_body(raw)
             return body, response.headers.get("Mcp-Session-Id") or session
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise McpError(f"{url}: {exc}") from exc
@@ -52,16 +50,7 @@ def list_tools(url: str, timeout: float = 15.0) -> list[dict]:
     """initialize, then tools/list with pagination. Returns the tool dicts."""
     init, session = _post(
         url,
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "asago-skill", "version": "0.1.0"},
-            },
-        },
+        initialize_payload("asago-skill", "0.1.0"),
         None,
         timeout,
     )
@@ -88,24 +77,12 @@ def list_tools(url: str, timeout: float = 15.0) -> list[dict]:
     raise McpError("tools/list paged more than 48 times")
 
 
-def draft_target_profile(url: str, tools: list[dict]) -> dict:
-    return target_files.draft_profile(tools)
-
-
-def draft_runtime_contract(tools: list[dict]) -> dict:
-    return target_files.draft_contract(tools)
-
-
-def count_todos(*docs: dict) -> int:
-    return target_files.count_todos(*docs)
-
-
 def scaffold(url: str, out: Path, timeout: float = 15.0) -> dict:
     tools = list_tools(url, timeout)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    profile = draft_target_profile(url, tools)
-    contract = draft_runtime_contract(tools)
+    profile = target_files.draft_profile(tools)
+    contract = target_files.draft_contract(tools)
     files = {
         "tools-list.json": {"tools": tools},
         "target-profile.json": profile,
@@ -113,7 +90,7 @@ def scaffold(url: str, out: Path, timeout: float = 15.0) -> dict:
     }
     for name, doc in files.items():
         (out / name).write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    todos = count_todos(profile, contract)
+    todos = target_files.count_todos(profile, contract)
     return {
         "command": "scaffold-mcp",
         "url": url,

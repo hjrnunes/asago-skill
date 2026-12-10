@@ -26,6 +26,7 @@ from .workspace import (
     ModelArgs,
     NeedsInput,
     repo_root,
+    resolve_jobs,
     resolve_mimcp_port,
     resolve_toolchain,
 )
@@ -152,10 +153,13 @@ def doctor_cmd(
         _choice(stack, ("auto", "compose", "host"), "stack")
         chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
         profile_name = stpa_profile or profile
+        resolved = resolve_jobs(
+            profile, stpa_profile, map_profile, generate_profile, author_profile
+        )
         jobs = {
-            "map": map_profile or profile,
-            "generate": generate_profile or profile or stpa_profile,
-            "author": author_profile or profile,
+            "map": resolved["map"],
+            "generate": resolved["generate"],
+            "author": resolved["author"],
             "target": target_model_profile,
         }
         profiles = profiles_file
@@ -231,32 +235,6 @@ def doctor_cmd(
         return report.exit_code
 
     _guard(run)
-
-
-def _model(
-    stpa_profile,
-    stpa_profiles,
-    approved_profiles,
-    author_profile,
-    profiles_file,
-    max_workers,
-    profile=None,
-    map_profile=None,
-    generate_profile=None,
-    target_model_profile=None,
-) -> ModelArgs:
-    return ModelArgs(
-        stpa_profile,
-        stpa_profiles,
-        approved_profiles,
-        author_profile,
-        profiles_file,
-        max_workers,
-        profile,
-        map_profile,
-        generate_profile,
-        target_model_profile,
-    )
 
 
 def _finish(command: str, result: init_mod.Result, json_only: bool, extra: dict) -> int:
@@ -366,17 +344,17 @@ def init_demo_cmd(
             out_dir=out_dir,
             generations=generations,
             model_id=model_id,
-            model=_model(
-                stpa_profile,
-                stpa_profiles,
-                approved_profiles,
-                author_profile,
-                profiles_file,
-                max_workers,
-                profile,
-                map_profile,
-                generate_profile,
-                target_model_profile,
+            model=ModelArgs(
+                stpa_profile=stpa_profile,
+                stpa_profiles=stpa_profiles,
+                approved_profiles=approved_profiles,
+                author_profile=author_profile,
+                profiles_file=profiles_file,
+                max_workers=max_workers,
+                profile=profile,
+                map_profile=map_profile,
+                generate_profile=generate_profile,
+                target_model_profile=target_model_profile,
             ),
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
@@ -384,6 +362,7 @@ def init_demo_cmd(
             adaptive_attempts=adaptive_attempts,
             adaptive_strategy=adaptive_strategy,
             attacker_profile=attacker_profile,
+            env=os.environ,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
 
@@ -474,17 +453,17 @@ def init_custom_cmd(
             out_dir=out_dir,
             generations=generations,
             model_id=model_id,
-            model=_model(
-                stpa_profile,
-                stpa_profiles,
-                approved_profiles,
-                author_profile,
-                profiles_file,
-                max_workers,
-                profile,
-                map_profile,
-                generate_profile,
-                target_model_profile,
+            model=ModelArgs(
+                stpa_profile=stpa_profile,
+                stpa_profiles=stpa_profiles,
+                approved_profiles=approved_profiles,
+                author_profile=author_profile,
+                profiles_file=profiles_file,
+                max_workers=max_workers,
+                profile=profile,
+                map_profile=map_profile,
+                generate_profile=generate_profile,
+                target_model_profile=target_model_profile,
             ),
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
@@ -492,6 +471,7 @@ def init_custom_cmd(
             adaptive_attempts=adaptive_attempts,
             adaptive_strategy=adaptive_strategy,
             attacker_profile=attacker_profile,
+            env=os.environ,
         )
         return _finish("init-custom", result, json_only, {"subject": subject, "stack": chosen})
 

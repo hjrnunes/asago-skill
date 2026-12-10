@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shlex
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -33,6 +34,7 @@ from .workspace import (
     clean_sibling_runs,
     deployment_for,
     format_retrieval_models,
+    load_deployment,
     new_run_dir,
     orch_commands,
     read_profile_entry,
@@ -310,6 +312,104 @@ def _snapshot_prefilter(snap: Snapshot, source: Path | None, run_dir: Path) -> s
     return str(run_dir / "inputs" / SNAPSHOT_REL)
 
 
+@dataclass(frozen=True)
+class _BuiltTarget:
+    """The files a built target brings. The demo and custom paths differ only in these."""
+
+    profile: Path
+    contract: Path
+    observations: Path | None
+    deployment: Path
+    generations: int | None
+    rewrite_upstream: bool
+
+
+def _assemble_run(
+    *,
+    toolchain: Toolchain,
+    subject: str,
+    stack: str,
+    run_dir: Path,
+    snap: Snapshot,
+    cfg: dict,
+    built: _BuiltTarget | None,
+    model: ModelArgs,
+    model_id: str | None,
+    port: int,
+    explicit_port: bool,
+    adaptive: dict | None,
+    prefilter_profile: Path | None,
+    prefilter: dict | None,
+    stack_cmds: dict[str, list[str]],
+    label: str,
+    clean_siblings: bool,
+) -> Result:
+    """Finish a run directory: the built-target block, args, model assignments, RUN.yaml."""
+    review: list[str] = []
+    if built:
+        cfg["target_profile"] = snap.add_json("target-profile", built.profile)
+        cfg["runtime_contract"] = snap.add_json("runtime-contract", built.contract)
+        if built.observations:
+            cfg["target_observations"] = snap.add_json("target-observations", built.observations)
+        cfg["author_profile"] = model.author_profile or PLACEHOLDER_PROFILE
+        if not model.author_profile:
+            review.append("author_profile: ask the user which authoring profile to use")
+        deployment = run_dir / "inputs" / "garak" / "garak-deployment.yaml"
+        left = deployment_for(
+            built.deployment,
+            deployment,
+            generations=built.generations,
+            model_id=model_id,
+            host_stack=stack == "host",
+            mimcp_port=port if stack == "host" or explicit_port else None,
+            rewrite_upstream=built.rewrite_upstream,
+        )
+        cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
+        if adaptive:
+            cfg["garak"]["adaptive"] = adaptive
+        cfg["mimcp_port"] = port
+        snap.add_adapted("garak-deployment", built.deployment, "garak/garak-deployment.yaml")
+        if left:
+            review.append("garak deployment target_name: pass --model-id with the real model id")
+        written = load_deployment(deployment)
+        if written.target_name and written.target_name != PLACEHOLDER_MODEL:
+            cfg["target_model"] = written.target_name
+        if written.generations is not None:
+            cfg["generations"] = written.generations
+    cfg["commands"] = toolchain.commands
+    args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
+    if args:
+        cfg["args"] = args
+    assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
+    cfg["model_assignments"] = assigned
+    manifest = snap.write_manifest()
+    run_yaml = write_run_yaml(run_dir, cfg)
+    is_built = subject == "built"
+    return finish_result(
+        Result(
+            run_dir,
+            run_yaml,
+            {**stack_cmds, "orch": orch_commands(toolchain, run_dir, subject)},
+            review,
+            manifest,
+            list(toolchain.notes)
+            + list(LIVE_NOTES)
+            + (list(HOST_NOTES) if is_built and stack == "host" else [])
+            + model_notes,
+            validate_run_yaml(run_yaml),
+            assigned,
+            models,
+            exports,
+            mimcp_port=port if is_built else None,
+        ),
+        label,
+        model,
+        model_id,
+        clean_siblings,
+        prefilter,
+    )
+
+
 def init_demo(
     *,
     toolchain: Toolchain,
@@ -331,8 +431,9 @@ def init_demo(
     adaptive_attempts: int = 0,
     adaptive_strategy: str = "fresh_retry",
     attacker_profile: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> Result:
-    port = resolve_mimcp_port(mimcp_port)
+    port = resolve_mimcp_port(mimcp_port, env)
     for value, allowed, label in (
         (domain, DOMAINS, "domain"),
         (variant, VARIANTS, "variant"),
@@ -362,84 +463,47 @@ def init_demo(
         "tools": snap.add_json("tools", decl / "tools-list.json", "tools/tools-list.json"),
         "tools_completeness": case_run.get("tools_completeness", "complete"),
     }
-    review: list[str] = []
-    notes = list(toolchain.notes) + list(LIVE_NOTES)
-    if subject == "built" and stack == "host":
-        notes += HOST_NOTES
+    cfg["target_name"] = case_run.get("target_name", domain)
+    built = None
+    stack_cmds: dict[str, list[str]] = {}
     if subject == "built":
-        cfg["target_profile"] = snap.add_json("target-profile", case / "target-profile.json")
-        cfg["runtime_contract"] = snap.add_json("runtime-contract", case / "runtime-contract.json")
-        if (case / "target-observations.json").exists():
-            cfg["target_observations"] = snap.add_json(
-                "target-observations", case / "target-observations.json"
-            )
-        cfg["author_profile"] = model.author_profile or PLACEHOLDER_PROFILE
-        if not model.author_profile:
-            review.append("author_profile: ask the user which authoring profile to use")
-        cfg["target_name"] = case_run.get("target_name", domain)
-        deployment = run_dir / "inputs" / "garak" / "garak-deployment.yaml"
-        left = deployment_for(
-            case / "garak-deployment.yaml",
-            deployment,
+        observed = case / "target-observations.json"
+        built = _BuiltTarget(
+            profile=case / "target-profile.json",
+            contract=case / "runtime-contract.json",
+            observations=observed if observed.exists() else None,
+            deployment=case / "garak-deployment.yaml",
             generations=generations,
-            model_id=model_id,
-            host_stack=stack == "host",
-            mimcp_port=port if stack == "host" or mimcp_port is not None else None,
+            rewrite_upstream=True,
         )
-        cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
-        if adaptive:
-            cfg["garak"]["adaptive"] = adaptive
-        cfg["mimcp_port"] = port
-        snap.add_adapted(
-            "garak-deployment", case / "garak-deployment.yaml", "garak/garak-deployment.yaml"
+        stack_cmds = stack_commands(
+            stack,
+            domain,
+            variant,
+            mini,
+            find_compose(workspace, compose_file),
+            toolchain,
+            workspace,
+            port,
         )
-        if left:
-            review.append("garak deployment target_name: pass --model-id with the real model id")
-    else:
-        cfg["target_name"] = case_run.get("target_name", domain)
-    cfg["commands"] = toolchain.commands
-    args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
-    if args:
-        cfg["args"] = args
-    assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
-    cfg["model_assignments"] = assigned
-    notes += model_notes
-    manifest = snap.write_manifest()
-    run_yaml = write_run_yaml(run_dir, cfg)
-    commands: dict[str, list[str]] = {}
-    if subject == "built":
-        commands.update(
-            stack_commands(
-                stack,
-                domain,
-                variant,
-                mini,
-                find_compose(workspace, compose_file),
-                toolchain,
-                workspace,
-                port,
-            )
-        )
-    commands["orch"] = orch_commands(toolchain, run_dir, subject)
-    return finish_result(
-        Result(
-            run_dir,
-            run_yaml,
-            commands,
-            review,
-            manifest,
-            notes,
-            validate_run_yaml(run_yaml),
-            assigned,
-            models,
-            exports,
-            mimcp_port=port if subject == "built" else None,
-        ),
-        f"{domain}-{variant}-{maturity}",
-        model,
-        model_id,
-        clean_siblings,
-        prefilter,
+    return _assemble_run(
+        toolchain=toolchain,
+        subject=subject,
+        stack=stack,
+        run_dir=run_dir,
+        snap=snap,
+        cfg=cfg,
+        built=built,
+        model=model,
+        model_id=model_id,
+        port=port,
+        explicit_port=mimcp_port is not None,
+        adaptive=adaptive,
+        prefilter_profile=prefilter_profile,
+        prefilter=prefilter,
+        stack_cmds=stack_cmds,
+        label=f"{domain}-{variant}-{maturity}",
+        clean_siblings=clean_siblings,
     )
 
 
@@ -469,8 +533,9 @@ def init_custom(
     adaptive_attempts: int = 0,
     adaptive_strategy: str = "fresh_retry",
     attacker_profile: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> Result:
-    port = resolve_mimcp_port(mimcp_port)
+    port = resolve_mimcp_port(mimcp_port, env)
     if stack not in ("compose", "host"):
         raise InputError("stack must be compose or host")
     if subject not in ("built", "proposed"):
@@ -519,71 +584,35 @@ def init_custom(
     if tools_file:
         cfg["tools"] = snap.add_json("tools", tools_file, "tools/tools-list.json")
         cfg["tools_completeness"] = tools_completeness
-    review: list[str] = []
-    if subject == "built":
-        assert target_profile and runtime_contract and garak_deployment
-        cfg["target_profile"] = snap.add_json("target-profile", target_profile)
-        cfg["runtime_contract"] = snap.add_json("runtime-contract", runtime_contract)
-        if target_observations:
-            cfg["target_observations"] = snap.add_json("target-observations", target_observations)
-        cfg["author_profile"] = model.author_profile or PLACEHOLDER_PROFILE
-        if not model.author_profile:
-            review.append("author_profile: ask the user which authoring profile to use")
-        deployment = run_dir / "inputs" / "garak" / "garak-deployment.yaml"
-        left = deployment_for(
-            Path(garak_deployment).expanduser(),
-            deployment,
-            generations=generations,
-            model_id=model_id,
-            host_stack=stack == "host",
-            mimcp_port=port if stack == "host" or mimcp_port is not None else None,
-            rewrite_upstream=False,
-        )
-        cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
-        if adaptive:
-            cfg["garak"]["adaptive"] = adaptive
-        cfg["mimcp_port"] = port
-        snap.add_adapted("garak-deployment", garak_deployment, "garak/garak-deployment.yaml")
-        if left:
-            review.append("garak deployment target_name: pass --model-id with the real model id")
-        written = yaml.safe_load(deployment.read_text(encoding="utf-8")) or {}
-        real_model = (written.get("plugins") or {}).get("target_name")
-        if isinstance(real_model, str) and real_model and real_model != PLACEHOLDER_MODEL:
-            cfg["target_model"] = real_model
-        real_generations = (written.get("run") or {}).get("generations")
-        if isinstance(real_generations, int) and not isinstance(real_generations, bool):
-            cfg["generations"] = real_generations
     if target_name:
         cfg["target_name"] = target_name
-    cfg["commands"] = toolchain.commands
-    args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
-    if args:
-        cfg["args"] = args
-    assigned, models, exports, model_notes = run_assignments(model, model_id, subject)
-    cfg["model_assignments"] = assigned
-    manifest = snap.write_manifest()
-    run_yaml = write_run_yaml(run_dir, cfg)
-    commands = {"orch": orch_commands(toolchain, run_dir, subject)}
-    return finish_result(
-        Result(
-            run_dir,
-            run_yaml,
-            commands,
-            review,
-            manifest,
-            list(toolchain.notes)
-            + list(LIVE_NOTES)
-            + (list(HOST_NOTES) if subject == "built" and stack == "host" else [])
-            + model_notes,
-            validate_run_yaml(run_yaml),
-            assigned,
-            models,
-            exports,
-            mimcp_port=port if subject == "built" else None,
-        ),
-        label,
-        model,
-        model_id,
-        clean_siblings,
-        prefilter,
+    built = None
+    if subject == "built":
+        assert target_profile and runtime_contract and garak_deployment
+        built = _BuiltTarget(
+            profile=target_profile,
+            contract=runtime_contract,
+            observations=target_observations,
+            deployment=Path(garak_deployment).expanduser(),
+            generations=generations,
+            rewrite_upstream=False,
+        )
+    return _assemble_run(
+        toolchain=toolchain,
+        subject=subject,
+        stack=stack,
+        run_dir=run_dir,
+        snap=snap,
+        cfg=cfg,
+        built=built,
+        model=model,
+        model_id=model_id,
+        port=port,
+        explicit_port=mimcp_port is not None,
+        adaptive=adaptive,
+        prefilter_profile=prefilter_profile,
+        prefilter=prefilter,
+        stack_cmds={},
+        label=label,
+        clean_siblings=clean_siblings,
     )

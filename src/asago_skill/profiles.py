@@ -30,6 +30,7 @@ from .workspace import (
     CROSS_ENCODER_ENV,
     InputError,
     format_retrieval_models,
+    profile_model,
     profiles_file_problem,
     read_profile_entry,
     retrieval_models,
@@ -766,12 +767,6 @@ def profile_env(
     return out
 
 
-def model_of(profiles_file: str | Path | None, name: str | None) -> str | None:
-    entry = read_profile_entry(Path(profiles_file), name) if profiles_file and name else None
-    model = (entry or {}).get("model")
-    return model if isinstance(model, str) and model else None
-
-
 def assignments(
     names: Mapping[str, str | None],
     model_id: str | None,
@@ -789,7 +784,7 @@ def assignments(
         "author": names.get("author"),
         "target": target,
     }
-    models = {job: model_of(profiles_file, name) for job, name in jobs.items()}
+    models = {job: profile_model(profiles_file, name) for job, name in jobs.items()}
     if built:
         models["target"] = model_id or models["target"]
     return (

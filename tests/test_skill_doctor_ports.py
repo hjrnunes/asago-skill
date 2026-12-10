@@ -9,7 +9,12 @@ import pytest
 import yaml
 
 from asago_skill import doctor as doc
-from asago_skill.workspace import resolve_toolchain
+from asago_skill.workspace import load_deployment, resolve_toolchain
+
+
+def ports_of(path):
+    return load_deployment(path).ports()
+
 
 INIT = {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2025-03-26", "serverInfo": {}}}
 
@@ -229,7 +234,7 @@ def test_deployment_ports_are_probed_and_named(tmp_path, shape):
         "http://[::1]:9401/mcp",
         shape,
     )
-    ports = doc.deployment_ports(path)
+    ports = ports_of(path)
     assert ports == {"gateway": 9421, "mimcp": 8001, "target": 9401}
     seen, report = ports_probed(tmp_path, ports)
     assert set(seen) == {9421, 8001, 9401}
@@ -238,7 +243,7 @@ def test_deployment_ports_are_probed_and_named(tmp_path, shape):
 
 
 def test_explicit_mimcp_port_beats_the_deployment(tmp_path):
-    ports = doc.deployment_ports(
+    ports = ports_of(
         deployment(
             tmp_path, "http://127.0.0.1:9421", "http://127.0.0.1:8001", "http://127.0.0.1:9401"
         )
@@ -252,12 +257,12 @@ def test_defaults_without_a_deployment_or_with_non_loopback_urls(tmp_path):
     assert set(seen) == {9321, 8000, 9101}
     gateway = next(c for c in report.checks if c.name == "stack:host-gateway")
     assert ":9321" in gateway.detail
-    assert doc.deployment_ports(tmp_path / "missing.yaml") == {}
+    assert ports_of(tmp_path / "missing.yaml") == {}
     remote = deployment(
         tmp_path, "https://api.example.com:9421/v1", "http://10.0.0.5:8001", "http://127.0.0.1/mcp"
     )
-    assert doc.deployment_ports(remote) == {}
-    seen, _ = ports_probed(tmp_path, doc.deployment_ports(remote))
+    assert ports_of(remote) == {}
+    seen, _ = ports_probed(tmp_path, ports_of(remote))
     assert set(seen) == {9321, 8000, 9101}
 
 
@@ -276,7 +281,7 @@ def test_gateway_port_from_generator_uri_keys(tmp_path, name, key):
     path.write_text(
         yaml.safe_dump({"plugins": {"generators": {"openai": openai}}}), encoding="utf-8"
     )
-    assert doc.deployment_ports(path) == {"gateway": 9555}
+    assert ports_of(path) == {"gateway": 9555}
 
 
 def test_responses_generator_uri_beats_the_alias_section(tmp_path):
@@ -288,4 +293,4 @@ def test_responses_generator_uri_beats_the_alias_section(tmp_path):
     path.write_text(
         yaml.safe_dump({"plugins": {"generators": {"openai": openai}}}), encoding="utf-8"
     )
-    assert doc.deployment_ports(path) == {"gateway": 9556}
+    assert ports_of(path) == {"gateway": 9556}

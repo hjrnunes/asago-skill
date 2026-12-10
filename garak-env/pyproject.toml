@@ -12,5 +12,5 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-garak = { git = "https://github.com/hjrnunes/garak.git", rev = "5e63976e3aba76d284b19581756e868247750472" }
+garak = { git = "https://github.com/hjrnunes/garak.git", rev = "1810a0576c1883891a4daeae9ffc455e3ad79696" }
 mimcp = { git = "https://github.com/hjrnunes/MiMCP.git", rev = "3a7f7af96a2c5bea303b1368beea2731ce880d99" }

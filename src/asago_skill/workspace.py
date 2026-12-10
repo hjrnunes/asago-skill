@@ -46,22 +46,100 @@ def resolve_mimcp_port(explicit: int | None, env: Mapping[str, str] | None = Non
     return parse_port(value, f"${MIMCP_PORT_ENV}") if value else DEFAULT_MIMCP_PORT
 
 
-def mimcp_port_of_deployment(path: Path) -> int | None:
-    """The MiMCP port a garak deployment advertises (first MiMCP injector), or None."""
-    try:
-        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _loopback_port(value: object) -> int | None:
+    """The explicit port of a loopback URL; None for any other host, or no port."""
+    if not isinstance(value, str):
         return None
-    injectors = ((doc.get("plugins") or {}).get("injectors") or {}) if isinstance(doc, dict) else {}
-    for inj in injectors.values():
-        for cfg in (inj or {}).values():
-            if isinstance(cfg, dict):
-                for key in ("advertised_base", "host"):
-                    value = cfg.get(key)
-                    port = urlsplit(value).port if isinstance(value, str) else None
-                    if port:
-                        return port
-    return None
+    try:
+        parts = urlsplit(value)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    return port if host in LOOPBACK_HOSTS and port else None
+
+
+@dataclass(frozen=True)
+class DeploymentInfo:
+    """What a garak deployment names. Ports are loopback ones, and only when explicit."""
+
+    gateway_port: int | None = None
+    mimcp_port: int | None = None
+    target_port: int | None = None
+    target_name: str | None = None
+    generations: int | None = None
+
+    def ports(self) -> dict[str, int]:
+        found = {
+            "gateway": self.gateway_port,
+            "mimcp": self.mimcp_port,
+            "target": self.target_port,
+        }
+        return {name: port for name, port in found.items() if port}
+
+
+def _section(node: object, *names: str) -> dict:
+    for name in names:
+        node = node.get(name) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+def parse_deployment(doc: object) -> DeploymentInfo:
+    """Read a loaded garak-deployment.yaml. The gateway comes from the responses generator's
+    `uri` (or `uri_base`), MiMCP from the first injector's `host` (or `advertised_base`, or
+    `uri`), the target from the first surface's `upstream`."""
+    plugins = doc.get("plugins") if isinstance(doc, dict) else None
+    if not isinstance(plugins, dict):
+        return DeploymentInfo()
+    gateway = None
+    for name in ("OpenAIResponsesGenerator", "OpenAIResponses"):
+        node = _section(plugins, "generators", "openai", name)
+        gateway = _loopback_port(node.get("uri")) or _loopback_port(node.get("uri_base"))
+        if gateway:
+            break
+    mimcp = target = None
+    for injector in _section(plugins, "injectors").values():
+        for cfg in (injector or {}).values() if isinstance(injector, dict) else ():
+            if not isinstance(cfg, dict):
+                continue
+            mimcp = mimcp or next(
+                (
+                    p
+                    for p in (
+                        _loopback_port(cfg.get(k)) for k in ("host", "advertised_base", "uri")
+                    )
+                    if p
+                ),
+                None,
+            )
+            surfaces = cfg.get("surfaces")
+            entries = list(surfaces.values()) if isinstance(surfaces, dict) else surfaces
+            for entry in entries if isinstance(entries, list) else []:
+                if isinstance(entry, dict):
+                    target = target or _loopback_port(entry.get("upstream"))
+                    break
+    name = plugins.get("target_name")
+    run = doc.get("run")
+    generations = run.get("generations") if isinstance(run, dict) else None
+    return DeploymentInfo(
+        gateway_port=gateway,
+        mimcp_port=mimcp,
+        target_port=target,
+        target_name=name if isinstance(name, str) and name else None,
+        generations=generations
+        if isinstance(generations, int) and not isinstance(generations, bool)
+        else None,
+    )
+
+
+def load_deployment(path: Path) -> DeploymentInfo:
+    """parse_deployment of a file; an unreadable or invalid file names nothing."""
+    try:
+        return parse_deployment(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    except (OSError, yaml.YAMLError):
+        return DeploymentInfo()
 
 
 def sibling_runs(run_dir: Path, label: str) -> list[Path]:
@@ -361,9 +439,9 @@ def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
     return data[name] if isinstance(data.get(name), dict) else None
 
 
-def profile_model(profiles_file: Path, name: str) -> str | None:
+def profile_model(profiles_file: str | Path | None, name: str | None) -> str | None:
     """The `model` of a profile. Nothing else is read out of the entry, least of all the key."""
-    entry = read_profile_entry(profiles_file, name)
+    entry = read_profile_entry(Path(profiles_file), name) if profiles_file and name else None
     model = (entry or {}).get("model")
     return model if isinstance(model, str) and model else None
 
@@ -567,8 +645,6 @@ CROSS_ENCODER_ENV = "POLICY_MAPPER_CROSS_ENCODER_MODEL"
 
 
 def _safe_model_url(url: str) -> str:
-    from urllib.parse import urlsplit, urlunsplit
-
     parts = urlsplit(url)
     host = parts.hostname or ""
     if ":" in host and not host.startswith("["):

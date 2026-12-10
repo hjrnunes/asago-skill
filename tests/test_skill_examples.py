@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from asago_skill import doctor as doc
 from asago_skill import target_files
+from asago_skill.workspace import load_deployment
 from test_skill_profiles import app, last_json, runner
 from test_skill_profiles import home as home  # noqa: F401
 
@@ -48,7 +48,7 @@ def test_intake_files_valid_and_sealed(name):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_deployment_ports(name):
-    assert doc.deployment_ports(intake(name) / "garak-deployment.yaml") == PORTS[name]
+    assert load_deployment(intake(name) / "garak-deployment.yaml").ports() == PORTS[name]
 
 
 @pytest.mark.parametrize("name", NAMES)
