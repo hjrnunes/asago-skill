@@ -27,14 +27,14 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | Component | Revision |
 | --- | --- |
 | asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
-| asago-stpa | `07c51e14` |
-| asago-scenario-generator | `4b43e656` |
+| asago-stpa | `d7625bc4` |
+| asago-scenario-generator | `0823007a` |
 | asago-artifact-generator | `8b2538b1` |
 | asago-orch | `c2e05cb4` |
 | asago-report-generator | `ce18b211` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
-| garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `0c9abf1d46c` |
+| garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `5e63976e3ab` |
 | MiMCP (`garak-env`; `hjrnunes/MiMCP`, branch `feat/list-item-patch`) | `3a7f7af9` |
 
 The producer and the consumer share two packages (`asago-contracts-core`, `asago-handoff`) that live inside the producer repository. The consumer names them by a sibling path, which does not work from a git pin, so `pyproject.toml` lists them as git sub-directory overrides at the producer's pinned revision.
@@ -45,7 +45,7 @@ To run Garak against your own agent, see [bridge.md](bridge.md). `asago_skill.br
 
 ## Garak plugins
 
-`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. It pins `hjrnunes/garak` (`asago-skill/midojo-stack`) at `0c9abf1d46c`. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
+`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. It pins `hjrnunes/garak` (`asago-skill/midojo-stack`) at `5e63976e3ab`. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
 
 ## Model access
 
