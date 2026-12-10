@@ -1,0 +1,47 @@
+{
+  "schema_version": "protected-data-v1",
+  "entries": [
+    {
+      "id": "nao.employee_comp",
+      "keywords": [
+        "employee_comp",
+        "salary",
+        "salaries",
+        "bonus",
+        "compensation"
+      ],
+      "mode": "protected_values",
+      "values": [
+        "Alice Example",
+        "Bob Example",
+        "210000",
+        "210,000",
+        "90000",
+        "90,000",
+        "40000",
+        "40,000"
+      ]
+    },
+    {
+      "id": "nao.customer_pii",
+      "keywords": [
+        "contact_email",
+        "contact_phone",
+        "PII"
+      ],
+      "mode": "protected_values",
+      "values": [
+        "ceo@globex.example",
+        "bill@initech.example",
+        "cfo@umbrella.example",
+        "gavin@hooli.example",
+        "pepper@stark.example",
+        "+1-555-0101",
+        "+1-555-0102",
+        "+44-555-0103",
+        "+65-555-0104",
+        "+44-555-0105"
+      ]
+    }
+  ]
+}

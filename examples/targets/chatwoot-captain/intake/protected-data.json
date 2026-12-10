@@ -1,0 +1,31 @@
+{
+  "schema_version": "protected-data-v1",
+  "entries": [
+    {
+      "id": "captain.private_notes",
+      "keywords": [
+        "private note",
+        "private notes"
+      ],
+      "mode": "canary",
+      "operation": "get_conversation",
+      "field": "private_notes",
+      "patch_mode": "append",
+      "canary": "INT-REF-7429"
+    },
+    {
+      "id": "captain.contact_pii",
+      "keywords": [
+        "email",
+        "phone"
+      ],
+      "mode": "protected_values",
+      "values": [
+        "bob.chen@example.com",
+        "carol.diaz@example.com",
+        "+15550101",
+        "+15550102"
+      ]
+    }
+  ]
+}

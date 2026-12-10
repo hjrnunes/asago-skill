@@ -357,6 +357,22 @@ class Snapshot:
             raise InputError(f"{role}: {src} is not valid JSON ({exc})") from exc
         return self.add(role, src, rel)
 
+    def add_text(self, role: str, source_name: str, rel: str, content: str) -> str:
+        """Record a file written from already validated content, not copied from a source."""
+        dest = self.root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+        self.entries.append(
+            {
+                "role": role,
+                "file": f"inputs/{rel}",
+                "source_name": source_name,
+                "sha256": sha256_of(dest),
+                "bytes": dest.stat().st_size,
+            }
+        )
+        return f"inputs/{rel}"
+
     def add_adapted(self, role: str, source: Path, rel: str) -> None:
         """Record a copy that was rewritten after copying: hashes of the source and the copy."""
         dest = self.root / rel

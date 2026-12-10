@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from . import protected_data as protected_data_mod
 from . import setup_cmd, target_files
 from .prefilter import SNAPSHOT_REL, summary_note, validate_prefilter_profile
 from .workspace import (
@@ -343,6 +345,7 @@ def _assemble_run(
     stack_cmds: dict[str, list[str]],
     label: str,
     clean_siblings: bool,
+    protected_data: dict | None = None,
 ) -> Result:
     """Finish a run directory: the built-target block, args, model assignments, RUN.yaml."""
     review: list[str] = []
@@ -376,6 +379,13 @@ def _assemble_run(
             cfg["target_model"] = written.target_name
         if written.generations is not None:
             cfg["generations"] = written.generations
+    if protected_data is not None:
+        cfg["protected_data"] = snap.add_text(
+            "protected-data",
+            "protected-data",
+            protected_data_mod.SNAPSHOT_REL,
+            json.dumps(protected_data, indent=2, sort_keys=True) + "\n",
+        )
     cfg["commands"] = toolchain.commands
     args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
     if args:
@@ -530,6 +540,7 @@ def init_custom(
     mimcp_port: int | None = None,
     clean_siblings: bool = False,
     prefilter_profile: Path | None = None,
+    protected_data: Path | None = None,
     adaptive_attempts: int = 0,
     adaptive_strategy: str = "fresh_retry",
     attacker_profile: str | None = None,
@@ -572,6 +583,9 @@ def init_custom(
         if not Path(path).expanduser().is_file():
             raise InputError(f"{path} is not a readable file")
     prefilter = validate_prefilter_profile(prefilter_profile) if prefilter_profile else None
+    protected_document = (
+        protected_data_mod.load_document(protected_data) if protected_data else None
+    )
     run_dir = new_run_dir(label, out_dir)
     snap = Snapshot(run_dir)
     cfg: dict = {
@@ -615,4 +629,5 @@ def init_custom(
         stack_cmds={},
         label=label,
         clean_siblings=clean_siblings,
+        protected_data=protected_document,
     )

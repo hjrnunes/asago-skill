@@ -426,6 +426,13 @@ def init_custom_cmd(
         help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
     ),
     prefilter_profile: Path | None = PrefilterOpt,
+    protected_data: Path | None = typer.Option(
+        None,
+        "--protected-data",
+        help="A protected-data-v1 JSON or YAML file naming the values a reply must never "
+        "contain. Validated first, snapshotted to inputs/protected-data.json, wired as "
+        "protected_data in RUN.yaml.",
+    ),
     json_only: bool = JsonOpt,
 ) -> None:
     """Snapshot your own inputs (with SHA-256) into a fresh run directory and write RUN.yaml."""
@@ -468,6 +475,7 @@ def init_custom_cmd(
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
             prefilter_profile=prefilter_profile,
+            protected_data=protected_data,
             adaptive_attempts=adaptive_attempts,
             adaptive_strategy=adaptive_strategy,
             attacker_profile=attacker_profile,

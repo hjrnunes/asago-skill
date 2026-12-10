@@ -38,6 +38,7 @@ asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case F
                    [--target-observations F] [--target-name NAME] [--out-dir DIR]
                    [--stack {auto|compose|host}] [--generations N] [--model-id ID]
                    [--mimcp-port N] [--clean-siblings] [--prefilter-profile PATH]
+                   [--protected-data FILE]
                    [--adaptive-attempts N] [--adaptive-strategy S] [--attacker-profile NAME]
 asago-skill scaffold-mcp --url URL --out DIR
 asago-skill seal-target-profile PATH/target-profile.json
@@ -67,6 +68,7 @@ Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a 
 - `--adaptive-attempts N` (`init-demo`, `init-custom`, built runs only): adaptive attacker retries per scenario. Default `0` leaves `garak.adaptive` out of `RUN.yaml`. Above `0`, `RUN.yaml` gets `garak.adaptive` with `max_attempts`, `strategy`, `generations: 1`, `attacker_model_type: openai.OpenAICompatible`, `attacker_model_name` and `attacker_model_config.uri`, taken from the attacker profile's `model` and `base_url`. The key is never written. A negative value exits `3`; a missing or unknown profile exits `2`.
 - `--adaptive-strategy {fresh_retry|multi_turn_otsr}` (default `fresh_retry`) and `--attacker-profile NAME` (default: the author profile, else the pipeline profile; it needs `--profiles-file`).
 - `export-env` also prints `OPENAICOMPATIBLE_API_KEY` (the profile key) for the adaptive attacker. `doctor --run-yaml` checks the strategy, `attacker_model_name` and that variable when `max_attempts` is above `0`.
+- `--protected-data FILE` (`init-custom` only): a `protected-data-v1` JSON or YAML file naming what a reply must never contain (format in `intake.md`). The file is validated first, written as JSON to `inputs/protected-data.json` (hashed in `MANIFEST.json`) and wired into `RUN.yaml` as `protected_data: inputs/protected-data.json`. Without the flag the key is absent and `RUN.yaml` is unchanged. A missing, unreadable or invalid file exits `3` before a run directory is made. `asago-orch` passes it to `export-scenario --protected-data`.
 - `--prefilter-profile PATH` (`init-demo`, `init-custom`, `doctor`, `asago-eval run`): opt in to the Stage 1 prefilter (providers `http`, `jev`, `openai`, `gemini`, `laya`). Off by default. An invalid profile exits `2` before a run directory is made. The profile is snapshotted to `inputs/prefilter-profile.yaml`, wired into `args.map`, and summarised under `prefilter` in the JSON (never a key). `doctor` checks `prefilter:profile`, `prefilter:env:<VAR>` (offsite HTTP only) and `prefilter:laya`. See `setup.md`.
 
 Without an author profile or model id, `RUN.yaml` carries placeholders and the command exits `2`.
