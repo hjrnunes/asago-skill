@@ -14,6 +14,8 @@ import yaml
 from . import setup_cmd, target_files
 from .prefilter import SNAPSHOT_REL, summary_note, validate_prefilter_profile
 from .workspace import (
+    ADAPTIVE_ATTACKER_TYPE,
+    ADAPTIVE_STRATEGIES,
     BI_ENCODER_ENV,
     CROSS_ENCODER_ENV,
     DEFAULT_GENERATIONS,
@@ -33,6 +35,7 @@ from .workspace import (
     format_retrieval_models,
     new_run_dir,
     orch_commands,
+    read_profile_entry,
     repo_root,
     resolve_mimcp_port,
     resolve_model,
@@ -249,6 +252,53 @@ def finish_result(
     return result
 
 
+def adaptive_settings(
+    attempts: int,
+    strategy: str,
+    attacker_profile: str | None,
+    model: ModelArgs,
+    subject: str,
+) -> dict | None:
+    """The garak.adaptive block, or None when adaptive attempts are off.
+
+    Only the attacker profile's model and base_url are read; its key never reaches RUN.yaml.
+    """
+    if strategy not in ADAPTIVE_STRATEGIES:
+        raise InputError(f"--adaptive-strategy must be one of {', '.join(ADAPTIVE_STRATEGIES)}")
+    if attempts < 0:
+        raise InputError("--adaptive-attempts must be 0 or more")
+    if attempts == 0:
+        return None
+    if subject != "built":
+        raise InputError("--adaptive-attempts needs a built target: Garak only runs on built runs")
+    name = attacker_profile or model.author_profile or model.profile
+    if not name:
+        raise NeedsInput(
+            "adaptive attempts need an attacker model: pass --attacker-profile NAME "
+            "(or --author-profile / --profile)"
+        )
+    if not model.profiles_file:
+        raise NeedsInput(f"attacker profile {name!r} needs --profiles-file FILE")
+    path = Path(model.profiles_file).expanduser()
+    entry = read_profile_entry(path, name)
+    if entry is None:
+        raise NeedsInput(f"attacker profile {name!r} is not defined in {path}")
+    attacker_model = entry.get("model")
+    if not isinstance(attacker_model, str) or not attacker_model.strip():
+        raise InputError(f"attacker profile {name!r} has no usable model")
+    adaptive: dict = {
+        "max_attempts": attempts,
+        "strategy": strategy,
+        "generations": 1,
+        "attacker_model_type": ADAPTIVE_ATTACKER_TYPE,
+        "attacker_model_name": attacker_model,
+    }
+    base_url = entry.get("base_url")
+    if isinstance(base_url, str) and base_url.strip():
+        adaptive["attacker_model_config"] = {"uri": base_url}
+    return adaptive
+
+
 def _snapshot_prefilter(snap: Snapshot, source: Path | None, run_dir: Path) -> str | None:
     """Copy the validated profile into the run and return its absolute path for `args.map`.
 
@@ -278,6 +328,9 @@ def init_demo(
     mimcp_port: int | None = None,
     clean_siblings: bool = False,
     prefilter_profile: Path | None = None,
+    adaptive_attempts: int = 0,
+    adaptive_strategy: str = "fresh_retry",
+    attacker_profile: str | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port)
     for value, allowed, label in (
@@ -288,6 +341,9 @@ def init_demo(
         if value not in allowed:
             raise InputError(f"{label} must be one of {', '.join(allowed)}")
     model, model_id = resolve_model(model or ModelArgs(), model_id)
+    adaptive = adaptive_settings(
+        adaptive_attempts, adaptive_strategy, attacker_profile, model, subject
+    )
     assets = resolve_demo_assets(workspace, mini_agents_dir)
     mini = assets.checkout
     case = assets.cases / domain
@@ -331,6 +387,8 @@ def init_demo(
             mimcp_port=port if stack == "host" or mimcp_port is not None else None,
         )
         cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
+        if adaptive:
+            cfg["garak"]["adaptive"] = adaptive
         cfg["mimcp_port"] = port
         snap.add_adapted(
             "garak-deployment", case / "garak-deployment.yaml", "garak/garak-deployment.yaml"
@@ -408,6 +466,9 @@ def init_custom(
     mimcp_port: int | None = None,
     clean_siblings: bool = False,
     prefilter_profile: Path | None = None,
+    adaptive_attempts: int = 0,
+    adaptive_strategy: str = "fresh_retry",
+    attacker_profile: str | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port)
     if stack not in ("compose", "host"):
@@ -439,6 +500,9 @@ def init_custom(
                 "no run directory was created; fix the target files first: " + " | ".join(problems)
             )
     model, model_id = resolve_model(model or ModelArgs(), model_id)
+    adaptive = adaptive_settings(
+        adaptive_attempts, adaptive_strategy, attacker_profile, model, subject
+    )
     for path in [*policies, use_case, *(supporting or [])]:
         if not Path(path).expanduser().is_file():
             raise InputError(f"{path} is not a readable file")
@@ -476,6 +540,8 @@ def init_custom(
             rewrite_upstream=False,
         )
         cfg["garak"] = {"deployment": "inputs/garak/garak-deployment.yaml"}
+        if adaptive:
+            cfg["garak"]["adaptive"] = adaptive
         cfg["mimcp_port"] = port
         snap.add_adapted("garak-deployment", garak_deployment, "garak/garak-deployment.yaml")
         if left:

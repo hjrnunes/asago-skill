@@ -368,8 +368,16 @@ def test_export_env_prints_quoted_exports_for_eval(tmp_path):
     data["pipe"]["api_key"] = "key with 'quote' $x"
     pf.write_text(yaml.safe_dump(data))
     for kind, names in (
-        ("target", ["OPENAI_BASE_URL", "OPENAI_API_KEY", "MODEL_ID"]),
-        ("map", ["POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_API_KEY", "POLICY_MAPPER_MODEL"]),
+        ("target", ["OPENAI_BASE_URL", "OPENAI_API_KEY", "MODEL_ID", "OPENAICOMPATIBLE_API_KEY"]),
+        (
+            "map",
+            [
+                "POLICY_MAPPER_BASE_URL",
+                "POLICY_MAPPER_API_KEY",
+                "POLICY_MAPPER_MODEL",
+                "OPENAICOMPATIBLE_API_KEY",
+            ],
+        ),
     ):
         result = runner.invoke(
             app, ["export-env", "--profiles-file", str(pf), "--profile", "pipe", "--for", kind]
@@ -380,6 +388,9 @@ def test_export_env_prints_quoted_exports_for_eval(tmp_path):
         ]
         script = f'{result.output}\nprintf %s "${names[1]}"'
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
+        assert done.stdout == "key with 'quote' $x"
+        both = f'{result.output}\nprintf %s "$OPENAICOMPATIBLE_API_KEY"'
+        done = subprocess.run(["bash", "-c", both], capture_output=True, text=True, check=True)
         assert done.stdout == "key with 'quote' $x"
 
 

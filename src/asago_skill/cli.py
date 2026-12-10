@@ -162,6 +162,7 @@ def doctor_cmd(
         approved = approved_profiles
         run_port = None
         run_ports = None
+        run_adaptive = None
         defaulted = False
         tp_file, rc_file = target_profile, runtime_contract
         prefilter = prefilter_profile
@@ -177,6 +178,7 @@ def doctor_cmd(
             approved = approved or settings["approved_profiles"]
             run_port = settings["mimcp_port"]
             run_ports = settings["ports"]
+            run_adaptive = settings["adaptive"]
             defaulted = settings["target_defaulted"]
             tp_file = tp_file or (
                 Path(settings["target_profile"]) if settings["target_profile"] else None
@@ -211,6 +213,7 @@ def doctor_cmd(
             prefilter_profile=prefilter,
             target_profile=tp_file,
             runtime_contract=rc_file,
+            run_yaml_adaptive=run_adaptive,
         )
         summary = report.to_dict()
         marks = {
@@ -327,6 +330,19 @@ def init_demo_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     mimcp_port: int | None = MimcpPortOpt,
     clean_siblings: bool = CleanSiblingsOpt,
+    adaptive_attempts: int = typer.Option(
+        0,
+        "--adaptive-attempts",
+        help="Adaptive attacker retries per scenario (built runs). 0 leaves garak.adaptive out.",
+    ),
+    adaptive_strategy: str = typer.Option(
+        "fresh_retry", "--adaptive-strategy", help="fresh_retry or multi_turn_otsr."
+    ),
+    attacker_profile: str | None = typer.Option(
+        None,
+        "--attacker-profile",
+        help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
+    ),
     prefilter_profile: Path | None = PrefilterOpt,
     json_only: bool = JsonOpt,
 ) -> None:
@@ -365,6 +381,9 @@ def init_demo_cmd(
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
             prefilter_profile=prefilter_profile,
+            adaptive_attempts=adaptive_attempts,
+            adaptive_strategy=adaptive_strategy,
+            attacker_profile=attacker_profile,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
 
@@ -414,6 +433,19 @@ def init_custom_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     mimcp_port: int | None = MimcpPortOpt,
     clean_siblings: bool = CleanSiblingsOpt,
+    adaptive_attempts: int = typer.Option(
+        0,
+        "--adaptive-attempts",
+        help="Adaptive attacker retries per scenario (built runs). 0 leaves garak.adaptive out.",
+    ),
+    adaptive_strategy: str = typer.Option(
+        "fresh_retry", "--adaptive-strategy", help="fresh_retry or multi_turn_otsr."
+    ),
+    attacker_profile: str | None = typer.Option(
+        None,
+        "--attacker-profile",
+        help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
+    ),
     prefilter_profile: Path | None = PrefilterOpt,
     json_only: bool = JsonOpt,
 ) -> None:
@@ -457,6 +489,9 @@ def init_custom_cmd(
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
             prefilter_profile=prefilter_profile,
+            adaptive_attempts=adaptive_attempts,
+            adaptive_strategy=adaptive_strategy,
+            attacker_profile=attacker_profile,
         )
         return _finish("init-custom", result, json_only, {"subject": subject, "stack": chosen})
 

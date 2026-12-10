@@ -30,8 +30,8 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | asago-stpa | `d7625bc4` |
 | asago-scenario-generator | `0823007a` |
 | asago-artifact-generator | `8b2538b1` |
-| asago-orch | `c2e05cb4` |
-| asago-report-generator | `ce18b211` |
+| asago-orch | `caa1df5c` |
+| asago-report-generator | `53bdfba2` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `5e63976e3ab` |
@@ -69,8 +69,8 @@ The pipeline and the target can use different models. Export the map variables f
 Have the user export them, or export them in a shell command that reads the file without echoing it. Never print, log or paste the values. `export-env` prints the `export` lines (it needs no system `python3` or PyYAML); run it through `eval` so nothing reaches the terminal. Use `.venv/bin/asago-skill` if it is not on `PATH`. Nothing is printed by this example (replace the path and `NAME`):
 
 ```bash
-eval "$(asago-skill export-env --profiles-file ~/.config/asago/profiles.yaml --profile NAME --for target)"  # OPENAI_BASE_URL, OPENAI_API_KEY, MODEL_ID
-eval "$(asago-skill export-env --profiles-file ~/.config/asago/profiles.yaml --profile NAME --for map)"     # POLICY_MAPPER_*
+eval "$(asago-skill export-env --profiles-file ~/.config/asago/profiles.yaml --profile NAME --for target)"  # OPENAI_BASE_URL, OPENAI_API_KEY, MODEL_ID, OPENAICOMPATIBLE_API_KEY
+eval "$(asago-skill export-env --profiles-file ~/.config/asago/profiles.yaml --profile NAME --for map)"     # POLICY_MAPPER_*, OPENAICOMPATIBLE_API_KEY
 ```
 
 ## Stage 1 retrieval models (embeddings and reranker)

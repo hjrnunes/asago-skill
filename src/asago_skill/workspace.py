@@ -318,6 +318,10 @@ class ModelArgs:
     target_defaulted: bool = False
 
 
+ADAPTIVE_STRATEGIES = ("fresh_retry", "multi_turn_otsr")
+ADAPTIVE_ATTACKER_TYPE = "openai.OpenAICompatible"
+ADAPTIVE_KEY_ENV = "OPENAICOMPATIBLE_API_KEY"
+
 PROFILE_FIELDS_HINT = {"base_url", "model", "api_key"}
 
 

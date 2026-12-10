@@ -27,6 +27,9 @@ from .prefilter import (
     validate_prefilter_profile,
 )
 from .workspace import (
+    ADAPTIVE_ATTACKER_TYPE,
+    ADAPTIVE_KEY_ENV,
+    ADAPTIVE_STRATEGIES,
     BI_ENCODER_ENV,
     CROSS_ENCODER_ENV,
     DEFAULT_MIMCP_PORT,
@@ -403,6 +406,56 @@ def check_openai_key(report: Report, probes: Probes) -> None:
     )
 
 
+def check_adaptive(report: Report, adaptive: Mapping | None, probes: Probes) -> None:
+    """Checks for garak.adaptive of a RUN.yaml. Nothing is added while attempts are off."""
+    if not adaptive:
+        return
+    raw = adaptive.get("max_attempts")
+    if raw is None:
+        raw = adaptive.get("max_adaptive_attempts")
+    try:
+        attempts = int(raw or 0)
+    except (TypeError, ValueError):
+        report.add(
+            "adaptive:attempts",
+            BLOCKED,
+            f"max_attempts is not a number: {raw!r}",
+            "set garak.adaptive.max_attempts to a whole number",
+        )
+        return
+    if attempts <= 0:
+        return
+    strategy = adaptive.get("strategy") or adaptive.get("adaptive_strategy") or "fresh_retry"
+    ok = strategy in ADAPTIVE_STRATEGIES
+    report.add(
+        "adaptive:strategy",
+        OK if ok else BLOCKED,
+        str(strategy),
+        "" if ok else f"use one of {', '.join(ADAPTIVE_STRATEGIES)}",
+    )
+    name = adaptive.get("attacker_model_name")
+    report.add(
+        "adaptive:attacker_model_name",
+        OK if name else BLOCKED,
+        str(name) if name else "not set",
+        ""
+        if name
+        else "re-init with --attacker-profile NAME, or set garak.adaptive.attacker_model_name",
+    )
+    kind = adaptive.get("attacker_model_type") or ADAPTIVE_ATTACKER_TYPE
+    if kind == ADAPTIVE_ATTACKER_TYPE:
+        is_set = bool(probes.env.get(ADAPTIVE_KEY_ENV))
+        report.add(
+            f"env:{ADAPTIVE_KEY_ENV}",
+            OK if is_set else REVIEW,
+            "set" if is_set else "unset or empty",
+            ""
+            if is_set
+            else "the adaptive attacker needs it in the shell that runs asago-orch: "
+            'eval "$(asago-skill export-env --profiles-file FILE --profile NAME --for target)"',
+        )
+
+
 def approved_profiles_path(explicit: str | None, probes: Probes) -> Path:
     if explicit:
         return Path(explicit).expanduser()
@@ -649,7 +702,9 @@ def run_yaml_settings(path: Path) -> dict:
     ports = (
         deployment_ports(base / deployment) if isinstance(deployment, str) and deployment else {}
     )
+    adaptive = garak_cfg.get("adaptive") if isinstance(garak_cfg.get("adaptive"), dict) else None
     return {
+        "adaptive": adaptive,
         "ports": ports,
         "target_profile": resolved(doc.get("target_profile")),
         "runtime_contract": resolved(doc.get("runtime_contract")),
@@ -840,6 +895,7 @@ def run_doctor(
     prefilter_profile: Path | None = None,
     target_profile: Path | None = None,
     runtime_contract: Path | None = None,
+    run_yaml_adaptive: Mapping | None = None,
 ) -> Report:
     probes = probes or Probes()
     report = Report()
@@ -882,6 +938,7 @@ def run_doctor(
         check_garak(report, toolchain, probes)
         check_env(report, tuple(n for n in ENV_STACK if n != "OPENAI_API_KEY"), probes)
         check_openai_key(report, probes)
+        check_adaptive(report, run_yaml_adaptive, probes)
         chosen = choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
         port = (

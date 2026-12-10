@@ -25,6 +25,7 @@ import yaml
 
 from .doctor import approved_families, family_approved
 from .workspace import (
+    ADAPTIVE_KEY_ENV,
     BI_ENCODER_ENV,
     CROSS_ENCODER_ENV,
     InputError,
@@ -738,6 +739,8 @@ def export_env_lines(profiles_file: str | Path, name: str, kind: str) -> list[st
             raise InputError(f"profile {name!r} has no usable {field}")
         lines.append(f"export {var}={shlex.quote(value)}")
     lines = [lines[0], lines[2], lines[1]]  # base url, key, model
+    # Garak's openai.OpenAICompatible adaptive attacker reads its key from this variable.
+    lines.append(f"export {ADAPTIVE_KEY_ENV}={shlex.quote(entry['api_key'])}")
     return lines
 
 
