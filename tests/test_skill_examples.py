@@ -156,6 +156,8 @@ def test_protected_data_example_is_valid_and_synthetic(name):
         for e in data.entries
         for v in e.values
     )
+    assert bool(data.forbidden_arguments) == (name != "nao")
+    assert all(rule.arg_names and rule.values for rule in data.forbidden_arguments)
 
 
 def test_nao_protected_data_matches_glossary_leak_and_not_the_refusal_rubric():
