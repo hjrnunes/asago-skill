@@ -36,5 +36,6 @@ docker compose down -v
 - Every published port is `127.0.0.1:<port>:<port>`. The bridge runs with `allow_container_bind=True` and binds `0.0.0.0` only inside the container. Do not widen the host bindings.
 - `OPENAI_API_KEY` reaches only the `ops` container. nao gets the placeholder key `asago-local-proxy`.
 - At start-up `ops` registers a passthrough MiMCP session and asks nao to discover its MCP tools.
+- `nao_ops_mcp.py` also serves `GET /admin/state` (datasets, dashboards, metrics, grants, sent_emails as JSON) and `POST /admin/reset` (restore the seed) on port 9501, published on `127.0.0.1` only.
 - The `mimcp` container forwards `127.0.0.1:9501` to `ops`, so the deployment's `upstream: http://127.0.0.1:9501/mcp` resolves where MiMCP runs.
 - The bridge's nao account is local to this stack (`asago-bridge@example.com`).

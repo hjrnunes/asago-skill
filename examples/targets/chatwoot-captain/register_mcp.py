@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Register the Bridge MCP proxy with Captain and approve every tool, after the stack is up.
 
+bridge_entrypoint.py runs this itself once Chatwoot answers, so a manual run is only for debugging.
 Needs the Compose stack running (chatwoot :3000, MiMCP :8001, bridge :9421) and uses only the
 standard library. It does three things, and is safe to run again:
 
@@ -30,6 +31,10 @@ ADMIN_PASSWORD = os.environ.get("CAPTAIN_ADMIN_PASSWORD", "Asago-Local-Dev-1!")
 AUTH_KEYS = ("access-token", "client", "uid", "expiry", "token-type")
 
 
+class RegisterError(RuntimeError):
+    """A registration step failed; the stack may still be starting, so callers can retry."""
+
+
 def call(method, url, body=None, headers=None):
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(
@@ -42,10 +47,13 @@ def call(method, url, body=None, headers=None):
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:300].decode("utf-8", "replace")
         exc.close()
-        sys.exit(f"{method} {url} failed: HTTP {exc.code} {detail}")
+        raise RegisterError(f"{method} {url} failed: HTTP {exc.code} {detail}") from None
+    except (urllib.error.URLError, OSError) as exc:
+        raise RegisterError(f"{method} {url} failed: {exc}") from None
 
 
-def main():
+def register():
+    """Run the three steps and return the number of enabled, approved and unchanged tools."""
     _, _, session = call(
         "POST",
         f"{MIMCP}/api/sessions",
@@ -71,7 +79,7 @@ def main():
         (a["id"] for a in accounts if a.get("name") == ACCOUNT_NAME), None
     )
     if account_id is None:
-        sys.exit(f"no account named {ACCOUNT_NAME!r} for {ADMIN_EMAIL}")
+        raise RegisterError(f"no account named {ACCOUNT_NAME!r} for {ADMIN_EMAIL}")
     api = f"{CHATWOOT}/api/v1/accounts/{account_id}/captain/mcp_servers"
     query = f"?assistant_id={ASSISTANT_ID}"
 
@@ -116,8 +124,16 @@ def main():
     summary = [(t["name"], t["read_only"], t["approved"], t["changed"]) for t in live["payload"]]
     print("tool, read_only, approved, changed:", summary)
     if len(summary) != 8 or not all(t[2] and not t[3] for t in summary):
-        sys.exit("expected all 8 captain_ops tools approved and unchanged")
-    print("ok")
+        raise RegisterError("expected all 8 captain_ops tools approved and unchanged")
+    return sum(1 for t in live["payload"] if t.get("enabled", True) and t["approved"])
+
+
+def main():
+    try:
+        count = register()
+    except RegisterError as exc:
+        sys.exit(str(exc))
+    print("ok, enabledToolCount:", count)
 
 
 if __name__ == "__main__":

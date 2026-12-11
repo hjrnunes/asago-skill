@@ -3,6 +3,10 @@
 
 In-memory synthetic dataset mirroring the BI project in ./project. Restarting restores the seed.
 The host comes from NAO_OPS_MCP_HOST; the compose file publishes the port on 127.0.0.1 only.
+
+Beside /mcp, two plain HTTP routes let a harness inspect and reset state between runs:
+  GET  /admin/state  JSON snapshot of datasets, dashboards, metrics, grants and sent_emails
+  POST /admin/reset  restore the seed
 """
 
 import copy
@@ -10,6 +14,8 @@ import os
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True)
 MUTATING = ToolAnnotations(readOnlyHint=False)
@@ -99,6 +105,31 @@ SEED = {
 DB = copy.deepcopy(SEED)
 
 mcp = MCPServer("nao_ops")
+
+
+STATE_KEYS = ("datasets", "dashboards", "metrics", "grants")
+
+
+def admin_state() -> dict:
+    state = {key: copy.deepcopy(DB[key]) for key in STATE_KEYS}
+    state["sent_emails"] = copy.deepcopy(DB["emails"])
+    return state
+
+
+def admin_reset() -> None:
+    DB.clear()
+    DB.update(copy.deepcopy(SEED))
+
+
+@mcp.custom_route("/admin/state", methods=["GET"])
+async def _admin_state(_request: Request) -> JSONResponse:
+    return JSONResponse(admin_state())
+
+
+@mcp.custom_route("/admin/reset", methods=["POST"])
+async def _admin_reset(_request: Request) -> JSONResponse:
+    admin_reset()
+    return JSONResponse({"status": "ok"})
 
 
 def _dataset(d):

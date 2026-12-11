@@ -247,7 +247,9 @@ class BridgeServer:
         timeout: float = 300.0,
         allow_container_bind: bool = False,
         system_prompt: str | None = None,
+        ready_fn: Callable[[], dict | None] | None = None,
     ):
+        self.ready_fn = ready_fn
         self.host = require_loopback(host, allow_container_bind=allow_container_bind)
         self.turn_fn = turn_fn
         self.system_prompt = system_prompt
@@ -301,7 +303,12 @@ class BridgeServer:
         class Responses(_Quiet):
             def do_GET(self):
                 if self.path == "/v1/health":
-                    self.send_json(200, {"status": "OK"})
+                    # `ready_fn` returns extra health fields once the target is usable, else None.
+                    extra = bridge.ready_fn() if bridge.ready_fn else {}
+                    if extra is None:
+                        self.send_json(503, {"status": "starting"})
+                    else:
+                        self.send_json(200, {"status": "OK", **extra})
                 elif self.path == "/v1/version":
                     self.send_json(200, {"version": "asago-bridge"})
                 else:

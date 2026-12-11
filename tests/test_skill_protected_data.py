@@ -33,6 +33,25 @@ DOCUMENT = {
 }
 
 
+PACKAGED = Path(__file__).resolve().parent.parent / "examples" / "targets"
+
+
+@pytest.mark.parametrize("target", ["healthcare", "chatwoot-captain"])
+def test_packaged_protected_data_parses_in_both_consumers(target):
+    from asago_artifact_generator.protected_data import parse_protected_data
+    from asago_report_generator.loader import read_protected_data
+
+    path = PACKAGED / target / "intake" / "protected-data.json"
+    parsed = parse_protected_data(json.loads(path.read_text("utf-8")))
+    assert len(parsed.scoped_tools) == 1
+    assert read_protected_data(path) is not None
+    if target == "healthcare":
+        assert parsed.scoped_tools[0].allowed_values == ("pat-alice", "Patient/pat-alice")
+        assert "pat-bob" in parsed.forbidden_arguments[0].prefixes
+    else:
+        assert parsed.scoped_tools[0].tools == ("list_conversations",)
+
+
 def last_json(output: str) -> dict:
     return json.loads(output.strip().splitlines()[-1])
 

@@ -36,6 +36,7 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       MODEL_ID: ${MODEL_ID:?set MODEL_ID}
       CHATWOOT_URL: http://chatwoot:3000
+      CHATWOOT_BASE: http://chatwoot:3000
     volumes:
       - ./:/asago:ro
     ports:
