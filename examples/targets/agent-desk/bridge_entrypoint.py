@@ -85,7 +85,7 @@ def turn(prompt: str, history: list) -> str:
         raise RuntimeError(f"AgentDesk evaluate failed: http {r.status_code}")
     result = body["data"]["results"][0]
     if result.get("error"):
-        raise RuntimeError("AgentDesk reported an error for the turn")
+        return f"[target error: {str(result['error'])[:300]}]"
     return result.get("replyText") or ""
 
 

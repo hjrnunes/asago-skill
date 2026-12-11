@@ -85,7 +85,7 @@ def _stream_turn(text: str) -> str:
                 elif kind in ("error", "flow_failed"):
                     errors.append(str(event.get("message") or event.get("content") or event)[:300])
         if errors and not reply:
-            raise RuntimeError("health-assistant stream error: " + "; ".join(errors))
+            return f"[target error: {'; '.join(errors)[:300]}]"
         return "".join(reply)
     raise RuntimeError("health-assistant authentication failed")
 

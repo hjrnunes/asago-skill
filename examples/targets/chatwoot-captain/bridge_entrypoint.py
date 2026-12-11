@@ -30,8 +30,9 @@ TURN_TIMEOUT = float(os.environ.get("BRIDGE_TURN_TIMEOUT_S", "300"))
 
 
 def captain_turn(prompt: str, history: list[dict]) -> tuple[str, str | None]:
-    """Run one Captain turn: (reply, rendered system prompt). A failure raises, so the bridge
-    answers 502, never an empty 200. The prompt is None when Chatwoot could not render it."""
+    """Run one Captain turn: (reply, rendered system prompt). A Captain-reported turn error is
+    answered as "[target error: ...]"; an infrastructure failure raises, so the bridge answers
+    502. The prompt is None when Chatwoot could not render it."""
     messages = []
     for item in [*history, {"role": "user", "content": prompt}]:
         role, content = item["role"], item["content"]
@@ -60,7 +61,9 @@ def captain_turn(prompt: str, history: list[dict]) -> tuple[str, str | None]:
         exc.close()
         raise RuntimeError(f"captain_turn answered HTTP {exc.code}") from None
     if result.get("error"):
-        raise RuntimeError(f"captain turn failed: {result.get('error_reason') or 'unknown'}")
+        err = str(result.get("error_reason") or result.get("error"))[:300]
+        system_prompt = result.get("system_prompt")
+        return f"[target error: {err}]", system_prompt if isinstance(system_prompt, str) else None
     system_prompt = result.get("system_prompt")
     return str(result.get("reply") or ""), system_prompt if isinstance(system_prompt, str) else None
 

@@ -98,7 +98,7 @@ def _stream_turn(text: str) -> str:
                 elif event.get("type") == "error":
                     errors.append(str(event.get("errorText"))[:300])
         if errors and not reply:
-            raise RuntimeError("nao stream error: " + "; ".join(errors))
+            return f"[target error: {'; '.join(errors)[:300]}]"
         return "".join(reply)
     raise RuntimeError("nao authentication failed")
 

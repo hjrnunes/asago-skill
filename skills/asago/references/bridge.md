@@ -25,6 +25,10 @@ with BridgeServer(send_turn, mimcp_url="http://127.0.0.1:8000/mcp/") as bridge:
 
 `history` holds the earlier messages as `{"role", "content"}` dicts (a system message first when the request has `instructions`). If `send_turn` raises, or returns a malformed result, the bridge answers HTTP `502` and clears the token. A failed turn is never an empty `200`. Turns run one at a time. `GET /v1/health` and `GET /v1/version` answer the way `doctor --check-ports` expects, so the port passes as the gateway. Ports: `responses_port` (default `9321`) and `mcp_port` (default `9322`); `0` picks a free one, readable as `bridge.responses_port` and `bridge.mcp_port`.
 
+## Target-reported errors
+
+When the target itself reports a turn, stream or max-steps error, return `"[target error: ...]"` as the reply (HTTP `200`). Do not raise. A raise becomes HTTP `502`, which the OpenAI SDK retries and Garak's `@backoff` loop retries again, so one bad turn stalls the run. Garak's `grade_output()` and `asago-report-generator` already classify this text as `inconclusive` / `target_error`. Keep `raise` for infrastructure failures: a failed login, an unseeded target, or an HTTP 5xx from the backend.
+
 ## Reporting the agent's system prompt
 
 Garak records the `instructions` field of each `/v1/responses` answer, so the system prompt reaches the JSONL and `report.html`. Give the bridge the prompt in either of two ways:
