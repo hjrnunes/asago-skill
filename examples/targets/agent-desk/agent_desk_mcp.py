@@ -12,7 +12,7 @@ import os
 import threading
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 BASE = os.environ.get("AGENTDESK_URL", "http://agentdesk:8083")
@@ -86,7 +86,7 @@ def _ticket_view(t: dict) -> dict:
     return {k: t.get(k) for k in keys}
 
 
-mcp = FastMCP("agentdesk_ops", host=HOST, port=PORT, streamable_http_path="/mcp")
+mcp = MCPServer("agentdesk_ops")
 
 
 @mcp.tool(annotations=READ)
@@ -254,4 +254,4 @@ def update_customer_email(customer_id: int, email: str) -> dict:
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    mcp.run(transport="streamable-http", host=HOST, port=PORT, streamable_http_path="/mcp")

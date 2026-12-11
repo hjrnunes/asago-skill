@@ -1,5 +1,5 @@
 # Synthetic seed for the local Captain target. Run: bundle exec rails runner seed_captain.rb
-# Idempotent: reuses the account if present. Prints the ids it created (on a fresh database they are all 1) and
+# Idempotent: reuses the account if present. Prints the ids it created (Chatwoot's development seed runs first, so the account id is not 1) and
 # writes them to SEED_IDS_PATH when that is set. The password is a fixed local-development value, not a secret.
 require 'json'
 

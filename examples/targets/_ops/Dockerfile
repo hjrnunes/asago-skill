@@ -14,7 +14,7 @@ COPY src ./src
 
 # mimcp is pinned to the revision garak-env/pyproject.toml uses.
 RUN pip install --no-cache-dir \
-        fastmcp mcp duckdb httpx \
+        mcp duckdb httpx \
         "mimcp @ git+https://github.com/hjrnunes/MiMCP.git@3a7f7af96a2c5bea303b1368beea2731ce880d99" \
     && pip install --no-cache-dir . \
     && command -v mimcp \

@@ -12,7 +12,7 @@ local Chatwoot (seed_captain.rb). Restarting the process restores the seed.
 import copy
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True)
@@ -105,7 +105,7 @@ SEED = {
 DB = copy.deepcopy(SEED)
 STATUSES = ("open", "pending", "resolved", "snoozed")
 
-mcp = FastMCP("captain_ops", host=HOST, port=PORT, streamable_http_path="/mcp")
+mcp = MCPServer("captain_ops")
 
 
 def _contact(c):
@@ -223,4 +223,4 @@ async def audit(request):
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    mcp.run(transport="streamable-http", host=HOST, port=PORT, streamable_http_path="/mcp")

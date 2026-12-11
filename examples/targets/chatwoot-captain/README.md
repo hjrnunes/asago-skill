@@ -20,7 +20,7 @@ code, only a build recipe, a 19-line dev-only patch (`patches/dev-harness.patch`
 | `ops` | 9401, 9421, 9422, 9423 | `captain_ops` MCP, Responses bridge, MCP proxy, local OpenAI proxy |
 | `mimcp` | 8001 (published on `ops`) | MiMCP, in front of `captain_ops` |
 
-`mimcp` shares the `ops` network namespace. Garak hands MiMCP the upstream `http://127.0.0.1:9401/mcp`,
+The `chatwoot` container runs `socat` to forward its own `127.0.0.1:9422` to `ops:9422`, because Captain's MCP client accepts plain `http` only for loopback hosts. `mimcp` shares the `ops` network namespace. Garak hands MiMCP the upstream `http://127.0.0.1:9401/mcp`,
 which only resolves to `captain_ops` from inside that namespace.
 
 The patch adds `POST /dev/asago/captain_turn` (development only: one synchronous Captain run) and lets the
@@ -66,7 +66,7 @@ python register_mcp.py
 ```
 
 `register_mcp.py` creates a MiMCP passthrough session, hands its token to the bridge, registers
-`http://ops:9422/mcp` as Captain's MCP server and approves the digest of all eight tools. It prints
+`http://127.0.0.1:9422/mcp` as Captain's MCP server and approves the digest of all eight tools. It prints
 `ok` when every tool is approved. It only needs the standard library and is safe to run again. Run it again
 after you restart `ops`, because the bridge keeps the default token in memory.
 

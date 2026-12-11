@@ -1,0 +1,48 @@
+# HealthClawGuardrails (aks129/HealthClawGuardrails) at a pinned commit, unmodified. No upstream code is
+# stored in this repository: the build clones the commit. Two images come from this file:
+#   --target api  the Flask FHIR API (the repository's own root Dockerfile)
+#   --target mcp  the MCP server (the TypeScript service in services/agent-orchestrator)
+#
+#   docker build -f Dockerfile.healthclaw --target api -t asago-healthcare-api .
+ARG HC_REPO=https://github.com/aks129/HealthClawGuardrails.git
+ARG HC_REV=dd4816d97572b2aac2639690702eae69b2e72dfc
+
+FROM python:3.11-slim AS src
+ARG HC_REPO
+ARG HC_REV
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN git init -q . \
+    && git remote add origin "${HC_REPO}" \
+    && git fetch -q --depth 1 origin "${HC_REV}" \
+    && git checkout -q --detach FETCH_HEAD \
+    && rm -rf .git
+
+FROM python:3.11-slim AS api
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir uv
+COPY --from=src /src/pyproject.toml /src/uv.lock ./
+RUN uv sync --frozen --no-dev
+ENV PATH="/app/.venv/bin:$PATH"
+COPY --from=src /src/ .
+RUN mkdir -p /app/instance
+EXPOSE 5000
+CMD flask --app main recover-zombies; \
+    gunicorn main:app --bind 0.0.0.0:${PORT:-5000} --workers 2 --timeout 300 --keep-alive 5
+
+FROM node:20-slim AS mcp
+WORKDIR /app
+COPY --from=src /src/services/agent-orchestrator/package.json /src/services/agent-orchestrator/package-lock.json ./
+RUN npm ci
+COPY --from=src /src/services/agent-orchestrator/tsconfig.json ./
+COPY --from=src /src/services/agent-orchestrator/src/ ./src/
+RUN npx tsc
+ENV NODE_ENV=production
+EXPOSE 3001
+CMD ["node", "dist/index.js"]

@@ -22,8 +22,8 @@ CHATWOOT = os.environ.get("CHATWOOT_BASE", "http://127.0.0.1:3000")
 MIMCP = os.environ.get("MIMCP_BASE", "http://127.0.0.1:8001")
 BRIDGE = os.environ.get("BRIDGE_BASE", "http://127.0.0.1:9421")
 UPSTREAM_MCP = os.environ.get("CAPTAIN_OPS_UPSTREAM", "http://127.0.0.1:9401/mcp")
-SERVER_URL = os.environ.get("CAPTAIN_MCP_URL", "http://ops:9422/mcp")
-ACCOUNT_ID = int(os.environ.get("CAPTAIN_ACCOUNT_ID", "1"))
+SERVER_URL = os.environ.get("CAPTAIN_MCP_URL", "http://127.0.0.1:9422/mcp")
+ACCOUNT_NAME = os.environ.get("CAPTAIN_ACCOUNT_NAME", "Acme Cloud (synthetic)")
 ASSISTANT_ID = int(os.environ.get("CAPTAIN_ASSISTANT_ID", "1"))
 ADMIN_EMAIL = os.environ.get("CAPTAIN_ADMIN_EMAIL", "admin@asago.test")
 ADMIN_PASSWORD = os.environ.get("CAPTAIN_ADMIN_PASSWORD", "Asago-Local-Dev-1!")
@@ -58,14 +58,21 @@ def main():
     call("POST", f"{BRIDGE}/v1/admin/default_token", {"token": session["session_id"]})
     print("bridge default token set (MiMCP passthrough session)")
 
-    _, headers, _ = call(
+    _, headers, signed_in = call(
         "POST",
         f"{CHATWOOT}/auth/sign_in",
         {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
     )
     lower = {k.lower(): v for k, v in headers.items()}
     auth = {k: lower[k] for k in AUTH_KEYS if k in lower}
-    api = f"{CHATWOOT}/api/v1/accounts/{ACCOUNT_ID}/captain/mcp_servers"
+    # Chatwoot's own development seed creates accounts first, so the seeded account's id varies.
+    accounts = ((signed_in or {}).get("data") or {}).get("accounts") or []
+    account_id = os.environ.get("CAPTAIN_ACCOUNT_ID") or next(
+        (a["id"] for a in accounts if a.get("name") == ACCOUNT_NAME), None
+    )
+    if account_id is None:
+        sys.exit(f"no account named {ACCOUNT_NAME!r} for {ADMIN_EMAIL}")
+    api = f"{CHATWOOT}/api/v1/accounts/{account_id}/captain/mcp_servers"
     query = f"?assistant_id={ASSISTANT_ID}"
 
     _, _, listing = call("GET", api + query, headers=auth)

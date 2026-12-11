@@ -80,7 +80,8 @@ services:
       OPENAI_PROXY_URL: http://ops:9423/v1
       MODEL_ID: ${MODEL_ID:?set MODEL_ID}
       SEED_IDS_PATH: /tmp/seed_ids.json
-    # Order matters: migrate, seed, point Captain at the proxy, then start Rails. Without the LLM settings
+    # The socat line gives Captain a loopback URL for the bridge's MCP proxy (http://127.0.0.1:9422/mcp), the only
+    # plain-http form its MCP client accepts. Order matters: migrate, seed, point Captain at the proxy, then start Rails. Without the LLM settings
     # Captain raises rubyllm_configuration_error.
     command:
       - bash
@@ -88,6 +89,7 @@ services:
       - |
         set -e
         rm -f tmp/pids/server.pid
+        socat TCP-LISTEN:9422,bind=127.0.0.1,fork,reuseaddr TCP:ops:9422 &
         bundle exec rails db:chatwoot_prepare
         bundle exec rails runner /asago/seed_captain.rb
         bundle exec rails runner /asago/configure_llm.rb

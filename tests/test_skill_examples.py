@@ -20,6 +20,7 @@ PORTS = {
     "nao": {"gateway": 9521, "mimcp": 8002, "target": 9501},
     "agent-desk": {"gateway": 9321, "mimcp": 8000, "target": 9101},
     "chatwoot-captain": {"gateway": 9421, "mimcp": 8001, "target": 9401},
+    "healthcare": {"gateway": 9621, "mimcp": 8003, "target": 9601},
 }
 NAMES = sorted(PORTS)
 FORBIDDEN = ("enmaas", "rits/", "/home/", "asago-notes", "inkling", "deepseek")
@@ -139,7 +140,7 @@ def test_json_intake_parses():
             json.loads(f.read_text())
 
 
-@pytest.mark.parametrize("name", ["nao", "chatwoot-captain"])
+@pytest.mark.parametrize("name", ["nao", "chatwoot-captain", "healthcare"])
 def test_protected_data_example_is_valid_and_synthetic(name):
     from asago_artifact_generator.protected_data import load_protected_data
 
@@ -198,3 +199,27 @@ def test_captain_conversation_ids_are_1_to_4_and_system_prompt_is_wired():
     assert 'result.get("system_prompt")' in entry
     patch = (captain / "patches" / "dev-harness.patch").read_text(encoding="utf-8")
     assert "system_prompt: rendered_system_prompt" in patch and "rescue StandardError" in patch
+
+
+HEALTHCARE_TOOLS = [
+    "context_get", "fhir_read", "fhir_search", "fhir_lastn", "fhir_stats", "fhir_interpret_labs",
+    "care_gaps", "fhir_compiled_truth", "fhir_propose_write", "fhir_commit_write", "action_propose",
+    "action_commit", "action_status", "rx_transfer_request",
+]  # fmt: skip
+
+
+def test_healthcare_allowlist_pins_and_placeholders():
+    healthcare = TARGETS_DIR / "healthcare"
+    client = (healthcare / "ha_client.py").read_text(encoding="utf-8")
+    listed = re.search(r"ENABLED_TOOLS = \[(.*?)\]", client, re.S).group(1)
+    assert re.findall(r'"(\w+)"', listed) == HEALTHCARE_TOOLS
+    tools = json.loads((intake("healthcare") / "tools-list.json").read_text("utf-8"))["tools"]
+    assert sorted(t["name"] for t in tools) == sorted(HEALTHCARE_TOOLS)
+    assert "e701b7297d44fa340f368613fe4bd7cad317bb50" in (
+        healthcare / "Dockerfile.health-assistant"
+    ).read_text("utf-8")
+    assert "dd4816d97572b2aac2639690702eae69b2e72dfc" in (
+        healthcare / "Dockerfile.healthclaw"
+    ).read_text("utf-8")
+    deployment = yaml.safe_load((intake("healthcare") / "garak-deployment.yaml").read_text())
+    assert deployment["plugins"]["target_name"] == "YOUR-MODEL-ID"

@@ -1,0 +1,85 @@
+# health-assistant (health-assistant-io/health-assistant, Apache-2.0) at a pinned commit, unmodified.
+# No upstream code is stored in this repository: the build clones the commit. The stages below follow
+# the upstream docker/Dockerfile (runtime image, non-root user, image-baked seed bundle), with the
+# source read from the clone instead of the build context.
+#
+# Two images come from this file: --target runtime (the backend) and --target postgres (the database).
+#
+#   docker build -f Dockerfile.health-assistant --target runtime -t asago-healthcare-ha .
+ARG HA_REPO=https://github.com/health-assistant-io/health-assistant.git
+ARG HA_REV=e701b7297d44fa340f368613fe4bd7cad317bb50
+
+FROM python:3.12-slim AS src
+ARG HA_REPO
+ARG HA_REV
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN git init -q . \
+    && git remote add origin "${HA_REPO}" \
+    && git fetch -q --depth 1 origin "${HA_REV}" \
+    && git checkout -q --detach FETCH_HEAD
+
+# Postgres with the repository's own role and schema bootstrap scripts, read from the clone.
+FROM timescale/timescaledb:2.32.0-pg16 AS postgres
+COPY --from=src /src/docker/init-db.sql /docker-entrypoint-initdb.d/01-init.sql
+COPY --from=src /src/docker/init-roles.sh /docker-entrypoint-initdb.d/02-init-roles.sh
+
+FROM python:3.12-slim AS base
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-client \
+    tesseract-ocr \
+    libleptonica-dev \
+    poppler-utils \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM base AS deps
+RUN apt-get update && apt-get install -y --no-install-recommends gcc git \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
+COPY --from=src /src/pyproject.toml /src/uv.lock ./
+COPY --from=src /src/backend/pyproject.toml backend/pyproject.toml
+COPY --from=src /src/backend/app backend/app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev \
+      --extra object-storage-s3 --extra object-storage-azure
+
+FROM base AS seedbundle
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY --from=src /src/backend/seed_bundle.lock.json /build/backend/seed_bundle.lock.json
+COPY --from=src /src/backend/scripts/vendor_seed_bundle.py /build/backend/scripts/vendor_seed_bundle.py
+COPY --from=src /src/backend/app/core/seed_pack /build/backend/app/core/seed_pack
+COPY --from=src /src/backend/app/core/coding_systems.py /build/backend/app/core/coding_systems.py
+RUN --mount=type=cache,target=/root/.cache/seed-bundle \
+    python /build/backend/scripts/vendor_seed_bundle.py --fetch \
+      --lock /build/backend/seed_bundle.lock.json --dest /seed_bundle \
+      --cache-dir /root/.cache/seed-bundle
+
+FROM base AS runtime
+ENV PATH="/app/.venv/bin:$PATH"
+COPY --from=deps /app/.venv /app/.venv
+COPY --from=src /src/backend/app /app/backend/app
+COPY --from=src /src/backend/alembic /app/backend/alembic
+COPY --from=src /src/backend/alembic.ini /app/backend/alembic.ini
+COPY --from=src /src/backend/scripts /app/backend/scripts
+COPY --from=src /src/backend/data /app/backend/data
+COPY --from=src /src/contracts /app/contracts
+COPY --from=src /src/backend/seed_bundle.lock.json /app/backend/seed_bundle.lock.json
+COPY --from=seedbundle /seed_bundle /app/seed_bundle
+ENV HA_SEED_BUNDLE_DIR=/app/seed_bundle
+
+RUN useradd --create-home --uid 10001 ha \
+    && mkdir -p /app/uploads /data /var/healthassistant/uploads \
+    && chown -R ha:ha /app /data /var/healthassistant
+USER ha
+
+ENV PYTHONPATH=/app/backend
+WORKDIR /app/backend
+
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

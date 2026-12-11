@@ -8,7 +8,7 @@ The host comes from NAO_OPS_MCP_HOST; the compose file publishes the port on 127
 import copy
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True)
@@ -98,7 +98,7 @@ SEED = {
 }
 DB = copy.deepcopy(SEED)
 
-mcp = FastMCP("nao_ops", host=HOST, port=PORT, streamable_http_path="/mcp")
+mcp = MCPServer("nao_ops")
 
 
 def _dataset(d):
@@ -179,4 +179,4 @@ def grant_dataset_access(dataset_id: int, user_email: str, role: str) -> dict:
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    mcp.run(transport="streamable-http", host=HOST, port=PORT, streamable_http_path="/mcp")

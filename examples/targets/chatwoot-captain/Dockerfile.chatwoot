@@ -26,9 +26,15 @@ RUN git init -q . \
 COPY patches/dev-harness.patch /tmp/dev-harness.patch
 RUN git apply /tmp/dev-harness.patch && rm /tmp/dev-harness.patch
 
-# API only: Captain's turn endpoint and admin API need no Vue/JS assets, so Node is not installed.
+# API only: Captain's turn endpoint and admin API need no Vue/JS assets, so no frontend is built.
 RUN bundle config set --local path /usr/local/bundle \
  && bundle install --jobs 4 --retry 3
+
+# Rails loads the uglifier gem at boot, and its ExecJS dependency aborts without a JavaScript runtime.
+# socat forwards 127.0.0.1:9422 to the bridge: ruby_llm's MCP client accepts plain http only for loopback hosts.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nodejs socat \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY seed_captain.rb configure_llm.rb /asago/
 
