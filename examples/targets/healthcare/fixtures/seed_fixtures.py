@@ -19,7 +19,8 @@ def cc(system, code, display, text=None):
 
 # Alice has two identities. Here she is the HealthClaw patient "pat-alice". The signed-in patient
 # that health-assistant sends to its tools is a different record. health-assistant creates it
-# through POST /patients, whose schema has no id field, so the server draws a random UUID on every boot.
+# through POST /patients, whose schema has no id field, so the server draws a random UUID on
+# every boot.
 # It cannot be pinned without patching upstream. intake/protected-data.json therefore allows
 # "pat-alice" only; add the booted UUID with add_session_patient.py (see the README).
 ICD = "http://hl7.org/fhir/sid/icd-10-cm"
