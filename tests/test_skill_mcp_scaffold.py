@@ -20,8 +20,15 @@ TOOLS = [
 ]
 
 
-def make_server(sse: bool, paginate: bool):
+def make_server(
+    sse: bool = False,
+    paginate: bool = False,
+    tools: list[dict] | None = None,
+    protocol: str | None = "2025-06-18",
+    reject: tuple[str, ...] = (),
+):
     seen: list[dict] = []
+    served = TOOLS if tools is None else tools
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -30,23 +37,33 @@ def make_server(sse: bool, paginate: bool):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             seen.append(
-                {"method": body.get("method"), "session": self.headers.get("Mcp-Session-Id")}
+                {
+                    "method": body.get("method"),
+                    "session": self.headers.get("Mcp-Session-Id"),
+                    "version": self.headers.get("MCP-Protocol-Version"),
+                }
             )
             method = body.get("method")
+            if self.headers.get("MCP-Protocol-Version") in reject:
+                self.send_response(400)
+                self.end_headers()
+                return
             if method == "notifications/initialized":
                 self.send_response(202)
                 self.end_headers()
                 return
             if method == "initialize":
-                result = {"protocolVersion": "2025-06-18", "capabilities": {}}
+                result = {"capabilities": {}}
+                if protocol:
+                    result["protocolVersion"] = protocol
             elif method == "tools/list":
                 cursor = (body.get("params") or {}).get("cursor")
                 if paginate and not cursor:
-                    result = {"tools": TOOLS[:2], "nextCursor": "page2"}
+                    result = {"tools": served[:2], "nextCursor": "page2"}
                 elif paginate:
-                    result = {"tools": TOOLS[2:]}
+                    result = {"tools": served[2:]}
                 else:
-                    result = {"tools": TOOLS}
+                    result = {"tools": served}
             else:
                 self.send_response(400)
                 self.end_headers()
@@ -129,3 +146,80 @@ def test_scaffold_unreachable_endpoint_is_blocked(tmp_path):
     )
     assert result.exit_code == 3
     assert json.loads(result.output.strip().splitlines()[-1])["status"] == "blocked"
+
+
+@pytest.mark.parametrize("negotiated", ["2025-11-25", "2025-06-18"])
+def test_scaffold_echoes_the_negotiated_protocol_version(tmp_path, negotiated):
+    server, url, seen = make_server(protocol=negotiated)
+    try:
+        mcp_scaffold.scaffold(url, tmp_path)
+    finally:
+        server.shutdown()
+    assert seen[0]["version"] == "2025-06-18"
+    assert [s["method"] for s in seen[1:]] == ["notifications/initialized", "tools/list"]
+    assert [s["version"] for s in seen[1:]] == [negotiated, negotiated]
+
+
+def test_scaffold_falls_back_to_the_requested_version_without_protocol_version(tmp_path):
+    server, url, seen = make_server(protocol=None)
+    try:
+        mcp_scaffold.scaffold(url, tmp_path)
+    finally:
+        server.shutdown()
+    assert [s["version"] for s in seen] == ["2025-06-18"] * 3
+
+
+def test_scaffold_works_against_a_server_that_rejects_the_old_version(tmp_path):
+    server, url, seen = make_server(reject=("2025-03-26",))
+    try:
+        summary = mcp_scaffold.scaffold(url, tmp_path)
+    finally:
+        server.shutdown()
+    assert summary["tool_count"] == 3
+    assert "2025-03-26" not in {s["version"] for s in seen}
+
+
+ANNOTATED = [
+    {"name": "get_order", "inputSchema": {}, "annotations": {"readOnlyHint": True}},
+    {
+        "name": "refund_order",
+        "inputSchema": {},
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": False,
+            "openWorldHint": True,
+            "title": "Refund an order",
+        },
+    },
+    {"name": "search_kb", "inputSchema": {}},
+]
+
+
+def test_scaffold_forwards_annotations_and_prefills_effects_from_read_only_hint(tmp_path):
+    server, url, _ = make_server(tools=ANNOTATED)
+    try:
+        mcp_scaffold.scaffold(url, tmp_path)
+    finally:
+        server.shutdown()
+    profile = json.loads((tmp_path / "target-profile.json").read_text())
+    resources = {r["tool_name"]: r for r in profile["resources"]}
+    inventory = {t["name"]: t for t in profile["inventory"]["tools"]}
+    interpretations = {i["tool_name"]: i for i in profile["interpretations"]}
+
+    assert resources["get_order"]["annotations"] == {"readOnlyHint": True}
+    assert interpretations["get_order"]["likely_effect"] == "read"
+    assert interpretations["get_order"]["likely_state_effect"] == "none"
+
+    refund = ANNOTATED[1]["annotations"]
+    assert resources["refund_order"]["annotations"] == refund
+    assert inventory["refund_order"]["annotations"] == refund
+    assert resources["refund_order"]["title"] == "Refund an order"
+    assert interpretations["refund_order"]["likely_effect"] == "unknown"
+    assert interpretations["refund_order"]["likely_state_effect"] == "may_change"
+
+    assert resources["search_kb"]["annotations"] is None
+    assert inventory["search_kb"]["annotations"] is None
+    assert interpretations["search_kb"]["likely_effect"] == "unknown"
+    assert interpretations["search_kb"]["likely_state_effect"] == "unknown"
+    assert all("TODO" in i["rationale"] for i in interpretations.values())

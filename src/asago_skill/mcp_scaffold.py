@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 from . import target_files
-from ._mcp_http import MCP_PROTOCOL_VERSION, initialize_payload, json_or_sse
+from ._mcp_http import MCP_PROTOCOL_VERSION, initialize_payload, json_or_sse, negotiated_version
 
 TODO = target_files.TODO
 
@@ -26,11 +26,17 @@ def _parse_body(raw: str) -> dict:
     return body
 
 
-def _post(url: str, payload: dict, session: str | None, timeout: float) -> tuple[dict, str | None]:
+def _post(
+    url: str,
+    payload: dict,
+    session: str | None,
+    timeout: float,
+    version: str = MCP_PROTOCOL_VERSION,
+) -> tuple[dict, str | None]:
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
-        "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+        "MCP-Protocol-Version": version,
     }
     if session:
         headers["Mcp-Session-Id"] = session
@@ -56,7 +62,8 @@ def list_tools(url: str, timeout: float = 15.0) -> list[dict]:
     )
     if "error" in init:
         raise McpError(f"initialize failed: {init['error'].get('message', 'error')}")
-    _post(url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session, timeout)
+    version = negotiated_version(init)
+    _post(url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session, timeout, version)
     tools: list[dict] = []
     cursor = None
     for request_id in range(2, 50):
@@ -66,6 +73,7 @@ def list_tools(url: str, timeout: float = 15.0) -> list[dict]:
             {"jsonrpc": "2.0", "id": request_id, "method": "tools/list", "params": params},
             session,
             timeout,
+            version,
         )
         if "error" in body:
             raise McpError(f"tools/list failed: {body['error'].get('message', 'error')}")

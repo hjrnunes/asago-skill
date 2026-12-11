@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import json
 
-MCP_PROTOCOL_VERSION = "2025-03-26"
+MCP_PROTOCOL_VERSION = "2025-06-18"
+
+
+def negotiated_version(initialize_response: dict | None) -> str:
+    """The `protocolVersion` the server answered `initialize` with, else the one we asked for."""
+    result = (initialize_response or {}).get("result")
+    version = result.get("protocolVersion") if isinstance(result, dict) else None
+    return version if isinstance(version, str) and version else MCP_PROTOCOL_VERSION
 
 
 def json_or_sse(text: str) -> dict | None:

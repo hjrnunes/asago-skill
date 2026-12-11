@@ -63,15 +63,18 @@ def _observed_tool(raw: dict) -> dict:
     fields = {k: v for k, v in fields.items() if v is not None}
     properties = schema.get("properties")
     names = sorted(properties) if isinstance(properties, dict) else []
+    annotations = raw.get("annotations")
+    annotations = annotations if isinstance(annotations, dict) else None
+    title = raw.get("title") or (annotations or {}).get("title")
     return {
-        "annotations": None,
+        "annotations": annotations,
         "argument_names": names,
         "description": fields.get("description"),
         "input_schema": schema,
         "name": raw["name"],
         "output_schema": fields.get("output_schema"),
         "source_observation_sha256": hashlib.sha256(_canonical_bytes(fields)).hexdigest(),
-        "title": None,
+        "title": title if isinstance(title, str) else None,
     }
 
 
@@ -95,7 +98,7 @@ def _inventory(tools: list[dict], target_id: str, scope: str) -> dict:
 
 def _resource(tool: dict, target_id: str) -> dict:
     return {
-        "annotations": None,
+        "annotations": tool["annotations"],
         "argument_names": tool["argument_names"],
         "attacker_influence": "unknown",
         "description": tool["description"],
@@ -117,13 +120,18 @@ def _resource(tool: dict, target_id: str) -> dict:
         "structural_refs": [],
         "surfaces": ["tool_call", "tool_result"],
         "target_id": target_id,
-        "title": None,
+        "title": tool["title"],
         "tool_name": tool["name"],
     }
 
 
 def _interpretation(tool: dict, target_id: str) -> dict:
     name = tool["name"]
+    read_only = (tool["annotations"] or {}).get("readOnlyHint")
+    # readOnlyHint true is a declared read with no state change. False only says the tool may
+    # change state, not how (create, update, delete, ...), so the effect stays for a person.
+    effect = "read" if read_only is True else "unknown"
+    state_effect = {True: "none", False: "may_change"}.get(read_only, "unknown")
     return {
         "disposition": "supported",
         "evidence_refs": [
@@ -131,8 +139,8 @@ def _interpretation(tool: dict, target_id: str) -> dict:
             for field in ("description", "input_schema", "name", "output_schema")
         ],
         "interpreter_verifier_agreement": "unverified",
-        "likely_effect": "unknown",
-        "likely_state_effect": "unknown",
+        "likely_effect": effect,
+        "likely_state_effect": state_effect,
         "observer_resource_ids": [],
         "rationale": TOOL_REVIEW,
         "resource_id": _resource_id(target_id, name),
