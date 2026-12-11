@@ -140,6 +140,7 @@ def _bootstrap(bridge: BridgeServer) -> None:
     if _wait(provision, "health-assistant"):
         READY.write_text("ready\n")
         print("passthrough session registered, health-assistant discovery done", flush=True)
+        print(f"active patient id: {_state['patient']}", flush=True)
 
 
 def main() -> None:
