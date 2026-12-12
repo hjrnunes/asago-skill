@@ -27,11 +27,11 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | Component | Revision |
 | --- | --- |
 | asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
-| asago-stpa | `0c897da` |
+| asago-stpa | `85bc072` |
 | asago-scenario-generator | `eef72713` |
-| asago-artifact-generator | `3386bfbf` |
+| asago-artifact-generator | `a9b9c12b` |
 | asago-orch | `2fa44da7` |
-| asago-report-generator | `e29c4be` |
+| asago-report-generator | `93c5691` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `16b467f3` |
