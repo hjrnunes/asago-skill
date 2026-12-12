@@ -262,6 +262,7 @@ def adaptive_settings(
     attacker_profile: str | None,
     model: ModelArgs,
     subject: str,
+    attacker_uri: str | None = None,
 ) -> dict | None:
     """The garak.adaptive block, or None when adaptive attempts are off.
 
@@ -269,6 +270,10 @@ def adaptive_settings(
     """
     if strategy not in ADAPTIVE_STRATEGIES:
         raise InputError(f"--adaptive-strategy must be one of {', '.join(ADAPTIVE_STRATEGIES)}")
+    if attacker_uri is not None:
+        attacker_uri = attacker_uri.strip()
+        if not attacker_uri:
+            raise InputError("--attacker-uri must not be empty")
     if attempts < 0:
         raise InputError("--adaptive-attempts must be 0 or more")
     if attempts == 0:
@@ -297,7 +302,7 @@ def adaptive_settings(
         "attacker_model_type": ADAPTIVE_ATTACKER_TYPE,
         "attacker_model_name": attacker_model,
     }
-    base_url = entry.get("base_url")
+    base_url = attacker_uri or entry.get("base_url")
     if isinstance(base_url, str) and base_url.strip():
         adaptive["attacker_model_config"] = {"uri": base_url}
     return adaptive
@@ -441,6 +446,7 @@ def init_demo(
     adaptive_attempts: int = 0,
     adaptive_strategy: str = "fresh_retry",
     attacker_profile: str | None = None,
+    attacker_uri: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port, env)
@@ -453,7 +459,7 @@ def init_demo(
             raise InputError(f"{label} must be one of {', '.join(allowed)}")
     model, model_id = resolve_model(model or ModelArgs(), model_id)
     adaptive = adaptive_settings(
-        adaptive_attempts, adaptive_strategy, attacker_profile, model, subject
+        adaptive_attempts, adaptive_strategy, attacker_profile, model, subject, attacker_uri
     )
     assets = resolve_demo_assets(workspace, mini_agents_dir)
     mini = assets.checkout
@@ -544,6 +550,7 @@ def init_custom(
     adaptive_attempts: int = 0,
     adaptive_strategy: str = "fresh_retry",
     attacker_profile: str | None = None,
+    attacker_uri: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> Result:
     port = resolve_mimcp_port(mimcp_port, env)
@@ -577,7 +584,7 @@ def init_custom(
             )
     model, model_id = resolve_model(model or ModelArgs(), model_id)
     adaptive = adaptive_settings(
-        adaptive_attempts, adaptive_strategy, attacker_profile, model, subject
+        adaptive_attempts, adaptive_strategy, attacker_profile, model, subject, attacker_uri
     )
     for path in [*policies, use_case, *(supporting or [])]:
         if not Path(path).expanduser().is_file():

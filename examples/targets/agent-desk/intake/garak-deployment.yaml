@@ -7,7 +7,7 @@ plugins:
   generators:
     openai:
       OpenAIResponsesGenerator:
-        uri: http://127.0.0.1:9321/v1/responses
+        uri: http://127.0.0.1:9321/v1
         max_tokens: 4096
         mcp_require_approval: never
   injectors:

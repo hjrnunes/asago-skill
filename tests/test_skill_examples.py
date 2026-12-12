@@ -53,6 +53,14 @@ def test_deployment_ports(name):
 
 
 @pytest.mark.parametrize("name", NAMES)
+def test_responses_uri_is_the_v1_base(name):
+    doc = yaml.safe_load((intake(name) / "garak-deployment.yaml").read_text(encoding="utf-8"))
+    uri = doc["plugins"]["generators"]["openai"]["OpenAIResponsesGenerator"]["uri"]
+    assert uri.endswith("/v1") and not uri.endswith("/v1/responses")
+    assert uri == f"http://127.0.0.1:{PORTS[name]['gateway']}/v1"
+
+
+@pytest.mark.parametrize("name", NAMES)
 def test_init_custom_substitutes_model_id(name, home, tmp_path):  # noqa: F811
     d = intake(name)
     out_dir = tmp_path / "run"

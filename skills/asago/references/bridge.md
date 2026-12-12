@@ -20,7 +20,7 @@ with BridgeServer(send_turn, mimcp_url="http://127.0.0.1:8000/mcp/") as bridge:
     # Tool discovery and digest pinning happen outside a turn: give them a fallback token.
     # POST {"token": "..."} to http://127.0.0.1:9321/v1/admin/default_token, or:
     bridge.set_default_token(session_token)
-    run_garak_here()  # point OpenAIResponsesGenerator.uri at http://127.0.0.1:9321/v1/responses
+    run_garak_here()  # point OpenAIResponsesGenerator.uri at http://127.0.0.1:9321/v1 (Garak appends /responses)
 ```
 
 `history` holds the earlier messages as `{"role", "content"}` dicts (a system message first when the request has `instructions`). If `send_turn` raises, or returns a malformed result, the bridge answers HTTP `502` and clears the token. A failed turn is never an empty `200`. Turns run one at a time. `GET /v1/health` and `GET /v1/version` answer the way `doctor --check-ports` expects, so the port passes as the gateway. Ports: `responses_port` (default `9321`) and `mcp_port` (default `9322`); `0` picks a free one, readable as `bridge.responses_port` and `bridge.mcp_port`.

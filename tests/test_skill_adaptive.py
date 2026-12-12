@@ -124,6 +124,29 @@ def test_attacker_profile_overrides_and_pipeline_is_the_fallback(home, tmp_path,
     assert run_cfg(piped)["garak"]["adaptive"]["attacker_model_name"] == "model-pipe"
 
 
+def test_attacker_uri_overrides_profile_base_url(home, tmp_path, profiles):
+    args = [
+        "--profiles-file",
+        str(profiles),
+        "--author-profile",
+        "author",
+        "--adaptive-attempts",
+        "2",
+    ]
+    over = runner.invoke(app, custom(tmp_path, *args, "--attacker-uri", f" {URL} ", out="over"))
+    assert over.exit_code == 0, over.output
+    adaptive = run_cfg(last_json(over.output))["garak"]["adaptive"]
+    assert adaptive["attacker_model_config"] == {"uri": URL}
+    assert adaptive["attacker_model_name"] == "model-author"
+    assert f"{URL}/author" not in (tmp_path / "over" / "RUN.yaml").read_text()
+    plain = runner.invoke(app, custom(tmp_path, *args, out="plain"))
+    assert run_cfg(last_json(plain.output))["garak"]["adaptive"]["attacker_model_config"] == {
+        "uri": f"{URL}/author"
+    }
+    blank = runner.invoke(app, custom(tmp_path, *args, "--attacker-uri", "  ", out="blank"))
+    assert blank.exit_code == 3 and not (tmp_path / "blank").exists()
+
+
 def test_zero_attempts_omits_adaptive(home, tmp_path, profiles):
     args = ["--profiles-file", str(profiles), "--author-profile", "author"]
     for extra in ([], ["--adaptive-attempts", "0"]):
@@ -159,7 +182,12 @@ def test_init_demo_accepts_the_flags(home, tmp_path, profiles):
     assert adaptive["attacker_model_name"] == "model-author"
     assert init_mod.adaptive_settings(0, "fresh_retry", None, model, "built") is None
     help_text = runner.invoke(app, ["init-demo", "--help"]).output
-    for flag in ("--adaptive-attempts", "--adaptive-strategy", "--attacker-profile"):
+    for flag in (
+        "--adaptive-attempts",
+        "--adaptive-strategy",
+        "--attacker-profile",
+        "--attacker-uri",
+    ):
         assert flag in help_text
 
 
@@ -180,6 +208,18 @@ def test_init_demo_writes_and_omits_adaptive(home, tmp_path, profiles):
     assert run_cfg(last_json(on.output))["garak"]["adaptive"]["max_attempts"] == 3
     off = runner.invoke(app, [*base, "--out-dir", str(tmp_path / "off")])
     assert "adaptive" not in run_cfg(last_json(off.output))["garak"]
+    uri = runner.invoke(
+        app,
+        [*base, "--out-dir", str(tmp_path / "uri"), "--adaptive-attempts", "3",
+         "--attacker-uri", URL],
+    )  # fmt: skip
+    assert uri.exit_code == 0, uri.output
+    config = run_cfg(last_json(uri.output))["garak"]["adaptive"]["attacker_model_config"]
+    assert config == {"uri": URL}
+    assert f"{URL}/author" not in (tmp_path / "uri" / "RUN.yaml").read_text()
+    assert run_cfg(last_json(on.output))["garak"]["adaptive"]["attacker_model_config"] == {
+        "uri": f"{URL}/author"
+    }
     assert KEY not in (tmp_path / "on" / "RUN.yaml").read_text()
 
 

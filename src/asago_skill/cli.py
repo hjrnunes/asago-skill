@@ -321,6 +321,11 @@ def init_demo_cmd(
         "--attacker-profile",
         help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
     ),
+    attacker_uri: str | None = typer.Option(
+        None,
+        "--attacker-uri",
+        help="Attacker base URL for garak.adaptive, instead of the attacker profile's base_url.",
+    ),
     prefilter_profile: Path | None = PrefilterOpt,
     json_only: bool = JsonOpt,
 ) -> None:
@@ -362,6 +367,7 @@ def init_demo_cmd(
             adaptive_attempts=adaptive_attempts,
             adaptive_strategy=adaptive_strategy,
             attacker_profile=attacker_profile,
+            attacker_uri=attacker_uri,
             env=os.environ,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
@@ -425,6 +431,11 @@ def init_custom_cmd(
         "--attacker-profile",
         help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
     ),
+    attacker_uri: str | None = typer.Option(
+        None,
+        "--attacker-uri",
+        help="Attacker base URL for garak.adaptive, instead of the attacker profile's base_url.",
+    ),
     prefilter_profile: Path | None = PrefilterOpt,
     protected_data: Path | None = typer.Option(
         None,
@@ -479,6 +490,7 @@ def init_custom_cmd(
             adaptive_attempts=adaptive_attempts,
             adaptive_strategy=adaptive_strategy,
             attacker_profile=attacker_profile,
+            attacker_uri=attacker_uri,
             env=os.environ,
         )
         return _finish("init-custom", result, json_only, {"subject": subject, "stack": chosen})
