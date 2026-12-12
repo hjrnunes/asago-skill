@@ -15,8 +15,8 @@ resolution-markers = [
 [manifest]
 overrides = [
     { name = "ai-atlas-nexus", git = "https://github.com/IBM/ai-atlas-nexus.git?rev=c7a53040c45761376993386b0416a2b977591426" },
-    { name = "asago-contracts-core", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" },
-    { name = "asago-handoff", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" },
+    { name = "asago-contracts-core", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=135a3e37c16efc1a1f6e412510c896fc5ae20081" },
+    { name = "asago-handoff", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=135a3e37c16efc1a1f6e412510c896fc5ae20081" },
 ]
 
 [[package]]
@@ -248,7 +248,7 @@ dependencies = [
 [[package]]
 name = "asago-contracts-core"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9#24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" }
+source = { git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=135a3e37c16efc1a1f6e412510c896fc5ae20081#135a3e37c16efc1a1f6e412510c896fc5ae20081" }
 dependencies = [
     { name = "jsonschema" },
 ]
@@ -256,7 +256,7 @@ dependencies = [
 [[package]]
 name = "asago-handoff"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9#24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" }
+source = { git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=135a3e37c16efc1a1f6e412510c896fc5ae20081#135a3e37c16efc1a1f6e412510c896fc5ae20081" }
 dependencies = [
     { name = "asago-contracts-core" },
     { name = "jsonschema" },
@@ -307,7 +307,7 @@ source = { git = "https://github.com/hjrnunes/asago-report-generator.git?rev=93c
 [[package]]
 name = "asago-scenario-generator"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9#24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" }
+source = { git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=135a3e37c16efc1a1f6e412510c896fc5ae20081#135a3e37c16efc1a1f6e412510c896fc5ae20081" }
 dependencies = [
     { name = "asago-contracts-core" },
     { name = "jinja2" },
@@ -351,13 +351,13 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "asago-artifact-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-artifact-generator.git?rev=a9b9c12b3f336c72efe54887cfc71d9f26eda007" },
-    { name = "asago-contracts-core", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" },
-    { name = "asago-handoff", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" },
+    { name = "asago-contracts-core", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=135a3e37c16efc1a1f6e412510c896fc5ae20081" },
+    { name = "asago-handoff", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=135a3e37c16efc1a1f6e412510c896fc5ae20081" },
     { name = "asago-orch", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-orch.git?rev=2fa44da7d143718b75961e38c4d85dc21ec90e8f" },
     { name = "asago-policy-mapper", extras = ["decision"], marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=1452107b471f41fb9a5215749608703fc2306aff" },
     { name = "asago-report-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=93c5691c674353ac6ec960cd8298f6f63b9134f2" },
-    { name = "asago-scenario-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=24df4ac03ad3eda0f185813cb53cebc6eaa9bab9" },
-    { name = "asago-stpa", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-stpa.git?rev=25c4830904df2c371938b0f9a166bfd6d42f396d" },
+    { name = "asago-scenario-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=135a3e37c16efc1a1f6e412510c896fc5ae20081" },
+    { name = "asago-stpa", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-stpa.git?rev=c27f88c870b1c3b8402b9a3433faf642b9b1b000" },
     { name = "mini-agents", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/mini-agents.git?rev=1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "typer", specifier = ">=0.12" },
@@ -375,7 +375,7 @@ dev = [
 [[package]]
 name = "asago-stpa"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-stpa.git?rev=25c4830904df2c371938b0f9a166bfd6d42f396d#25c4830904df2c371938b0f9a166bfd6d42f396d" }
+source = { git = "https://github.com/hjrnunes/asago-stpa.git?rev=c27f88c870b1c3b8402b9a3433faf642b9b1b000#c27f88c870b1c3b8402b9a3433faf642b9b1b000" }
 dependencies = [
     { name = "jinja2" },
     { name = "jsonschema" },
