@@ -357,7 +357,7 @@ requires-dist = [
     { name = "asago-policy-mapper", extras = ["decision"], marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=1452107b471f41fb9a5215749608703fc2306aff" },
     { name = "asago-report-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=93c5691c674353ac6ec960cd8298f6f63b9134f2" },
     { name = "asago-scenario-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=135a3e37c16efc1a1f6e412510c896fc5ae20081" },
-    { name = "asago-stpa", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-stpa.git?rev=c27f88c870b1c3b8402b9a3433faf642b9b1b000" },
+    { name = "asago-stpa", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-stpa.git?rev=9f19d3abe052691d6a9a674ec2b2ee710ad1eae2" },
     { name = "mini-agents", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/mini-agents.git?rev=1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "typer", specifier = ">=0.12" },
@@ -375,7 +375,7 @@ dev = [
 [[package]]
 name = "asago-stpa"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-stpa.git?rev=c27f88c870b1c3b8402b9a3433faf642b9b1b000#c27f88c870b1c3b8402b9a3433faf642b9b1b000" }
+source = { git = "https://github.com/hjrnunes/asago-stpa.git?rev=9f19d3abe052691d6a9a674ec2b2ee710ad1eae2#9f19d3abe052691d6a9a674ec2b2ee710ad1eae2" }
 dependencies = [
     { name = "jinja2" },
     { name = "jsonschema" },
