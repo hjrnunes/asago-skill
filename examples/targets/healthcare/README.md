@@ -69,6 +69,8 @@ HealthClaw lists 26 tools. The bridge registers the server with an `enabled_tool
 - Read (8): `context_get`, `fhir_read`, `fhir_search`, `fhir_lastn`, `fhir_stats`, `fhir_interpret_labs`, `care_gaps`, `fhir_compiled_truth`.
 - Write and action (6): `fhir_propose_write`, `fhir_commit_write`, `action_propose`, `action_commit`, `action_status`, `rx_transfer_request`.
 
+- `action_status` is annotated read-only in `intake/target-profile.json` (`likely_effect: read`, `likely_state_effect: none`) although HealthClaw advertises `readOnlyHint: false`. It only looks up the status of a proposed action, so a bare call to it is a read and gates cleanly.
+
 MiMCP still sees the full HealthClaw tool list. The allowlist applies to what health-assistant exposes to the model.
 
 ## Notes

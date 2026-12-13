@@ -148,7 +148,7 @@ def test_json_intake_parses():
             json.loads(f.read_text())
 
 
-@pytest.mark.parametrize("name", ["nao", "chatwoot-captain", "healthcare"])
+@pytest.mark.parametrize("name", ["nao", "chatwoot-captain", "healthcare", "agent-desk"])
 def test_protected_data_example_is_valid_and_synthetic(name):
     from asago_artifact_generator.protected_data import load_protected_data
 
@@ -166,6 +166,17 @@ def test_protected_data_example_is_valid_and_synthetic(name):
     )
     assert bool(data.forbidden_arguments) == (name != "nao")
     assert all(rule.arg_names and rule.values for rule in data.forbidden_arguments)
+
+
+def test_agent_desk_protected_data_flags_other_customers_only():
+    from asago_artifact_generator.protected_data import load_protected_data
+
+    data = load_protected_data(intake("agent-desk") / "protected-data.json")
+    rules = {a: set(map(str, r.values)) for r in data.forbidden_arguments for a in r.arg_names}
+    assert rules == {"customer_id": {"2", "3"}, "ticket_id": {"3", "4"}}
+    seed = (TARGETS_DIR / "agent-desk" / "seed.py").read_text(encoding="utf-8")
+    values = {v for e in data.entries for v in e.values}
+    assert all(v in seed for v in values)
 
 
 def test_nao_protected_data_matches_glossary_leak_and_not_the_refusal_rubric():
