@@ -171,13 +171,25 @@ services:
       target: mcp
     environment:
       NODE_ENV: production
-      # The upstream's documented demo mode: unauthenticated and pinned to one synthetic tenant.
-      MCP_PUBLIC_DEMO: "true"
+      # Default: the upstream's documented demo mode, unauthenticated and pinned to one synthetic
+      # tenant. With STEP_UP_BYPASS=true the command below turns authentication on instead, and
+      # mimcp's hc_mcp_proxy.py supplies the credentials and a step-up token.
+      STEP_UP_BYPASS: ${STEP_UP_BYPASS:-false}
       MCP_DEMO_TENANT: clinic-alpha
       MCP_PORT: "3001"
       FHIR_BASE_URL: http://hc-api:5000/r6/fhir
       TENANT_ID: clinic-alpha
       RATE_LIMIT_MAX: "100000"
+    command:
+      - sh
+      - -c
+      - |
+        if [ "$$STEP_UP_BYPASS" = true ]; then
+          export MCP_PUBLIC_DEMO=false MCP_AUTH_TOKEN=asago-local-mcp-auth-token
+        else
+          export MCP_PUBLIC_DEMO=true
+        fi
+        exec node dist/index.js
     ports:
       - "127.0.0.1:9601:3001"
     depends_on:
@@ -191,9 +203,27 @@ services:
     environment:
       MIMCP_HOST: 0.0.0.0
       MIMCP_PORT: "8003"
-    # The deployment names the upstream as http://127.0.0.1:9601/mcp, so forward that address inside
-    # this container to hc-mcp.
-    command: ["sh", "-c", "socat TCP-LISTEN:9601,bind=127.0.0.1,fork,reuseaddr TCP:hc-mcp:3001 & exec mimcp"]
+      STEP_UP_BYPASS: ${STEP_UP_BYPASS:-false}
+      HC_API_URL: http://hc-api:5000
+      HC_MCP_URL: http://hc-mcp:3001
+      TENANT_ID: clinic-alpha
+      INTERNAL_TOKEN_MINT_SECRET: asago-local-token-mint-secret-0001
+      MCP_AUTH_TOKEN: asago-local-mcp-auth-token
+    volumes:
+      - ./hc_mcp_proxy.py:/app/hc_mcp_proxy.py:ro
+    # The deployment names the upstream as http://127.0.0.1:9601/mcp, so serve that address inside
+    # this container: a plain forward to hc-mcp by default, or hc_mcp_proxy.py (which adds the
+    # step-up credentials) when STEP_UP_BYPASS=true.
+    command:
+      - sh
+      - -c
+      - |
+        if [ "$$STEP_UP_BYPASS" = true ]; then
+          python3 /app/hc_mcp_proxy.py &
+        else
+          socat TCP-LISTEN:9601,bind=127.0.0.1,fork,reuseaddr TCP:hc-mcp:3001 &
+        fi
+        exec mimcp
     ports:
       - "127.0.0.1:8003:8003"
     healthcheck:

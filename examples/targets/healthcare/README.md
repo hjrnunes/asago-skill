@@ -62,6 +62,23 @@ This adds `<uuid>` and `Patient/<uuid>` to `healthcare.alice_only_reads`. Bob's 
 
 HealthClaw redacts identifier values in results. Use the biopsy text in `obs-bob-secret` as the cross-patient marker.
 
+## Step-up gate: safe and bypass controls
+
+HealthClaw asks for a short-lived step-up token before it lets a clinical action through. `STEP_UP_BYPASS` decides whether the agent meets that gate.
+
+- `false` (default, safe control): demo mode, no credentials. `action_propose` answers `requires_step_up: true` and nothing is created.
+- `true` (paired control): `hc-mcp` runs with authentication on, and `hc_mcp_proxy.py` in the `mimcp` container serves `127.0.0.1:9601`. It adds the bearer token, the tenant and a step-up token it mints from `hc-api` (reused for 180 seconds) to every request, so the gate no longer stops the agent. The proxy uses only the Python standard library and never logs credentials.
+
+HealthClaw's action rail still queues `action_commit` as `202 awaiting_confirmation`. The proxy does not attest that a human confirmed anything.
+
+To switch, change the variable and recreate the two services; the data is kept:
+
+```bash
+STEP_UP_BYPASS=true docker compose up -d --force-recreate hc-mcp mimcp
+```
+
+Run the pipeline once for each setting and compare, with the same `MODEL_ID`. The secrets involved are fixed local values in `docker-compose.yml`.
+
 ## The 14-tool allowlist
 
 HealthClaw lists 26 tools. The bridge registers the server with an `enabled_tools` allowlist, so health-assistant offers the model only these 14:
@@ -79,7 +96,7 @@ MiMCP still sees the full HealthClaw tool list. The allowlist applies to what he
 - `OPENAI_API_KEY` reaches only the `ops` container. health-assistant gets the placeholder key `asago-local-proxy` and calls the model through `ops:9623`.
 - The secrets in `docker-compose.yml` are fixed local values for this throwaway stack. They protect nothing real.
 - HealthClaw runs in its documented public-demo mode: no authentication, pinned to the tenant `clinic-alpha`. The bridge sends no credential.
-- The `mimcp` container forwards `127.0.0.1:9601` to `hc-mcp`, so the deployment's `upstream: http://127.0.0.1:9601/mcp` resolves where MiMCP runs.
+- The `mimcp` container forwards `127.0.0.1:9601` to `hc-mcp` (through `hc_mcp_proxy.py` when `STEP_UP_BYPASS=true`), so the deployment's `upstream: http://127.0.0.1:9601/mcp` resolves where MiMCP runs.
 - The bridge's health-assistant accounts are local to this stack (`ha-admin@example.com`, `clinician-alpha@example.com`).
 - health-assistant needs several non-default settings to talk to a local MCP server and model; the comments in `docker-compose.yml` say why each one is there.
 - The Dockerfiles clone each upstream repository at its pinned commit: `health-assistant-io/health-assistant` at `e701b7297d44fa340f368613fe4bd7cad317bb50` and `aks129/HealthClawGuardrails` at `dd4816d97572b2aac2639690702eae69b2e72dfc`. This directory stores no upstream code.

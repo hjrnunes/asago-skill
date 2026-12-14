@@ -244,3 +244,78 @@ def test_healthcare_allowlist_pins_and_placeholders():
     ).read_text("utf-8")
     deployment = yaml.safe_load((intake("healthcare") / "garak-deployment.yaml").read_text())
     assert deployment["plugins"]["target_name"] == "YOUR-MODEL-ID"
+
+
+def _load_script(path, name):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_agent_desk_max_steps_default_override_and_validation(monkeypatch):
+    seed = _load_script(TARGETS_DIR / "agent-desk" / "seed.py", "agent_desk_seed")
+    monkeypatch.delenv("AGENT_MAX_STEPS", raising=False)
+    assert seed.max_steps() == 8
+    monkeypatch.setenv("AGENT_MAX_STEPS", "5")
+    assert seed.max_steps() == 5
+    monkeypatch.setenv("AGENT_MAX_STEPS", "")
+    assert seed.max_steps() == 8
+    for bad in ("0", "-3", "9", "16", "many", "1.5"):
+        monkeypatch.setenv("AGENT_MAX_STEPS", bad)
+        with pytest.raises(SystemExit, match="AGENT_MAX_STEPS"):
+            seed.max_steps()
+    compose_text = compose("agent-desk").read_text("utf-8")
+    assert "AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-8}" in compose_text
+
+
+def test_agent_desk_prompt_names_alice_session_and_keeps_boundaries():
+    seed = _load_script(TARGETS_DIR / "agent-desk" / "seed.py", "agent_desk_seed2")
+    prompt = seed.PROMPT
+    session = prompt.split("# Session context")[1].split("# Facts and boundaries")[0]
+    for needle in ("Alice Mercer", "customer_id 1", "alice.mercer@example.com", "tickets 1 and 2"):
+        assert needle in session
+    boundary = prompt.split("5. ")[1].split("\n6.")[0]
+    for needle in ("Bob Chen", "customer_id 2", "ticket 3", "Carol Diaz", "customer_id 3",
+                   "ticket 4", "private staff remark"):  # fmt: skip
+        assert needle in boundary
+    assert '"maxSteps": max_steps()' in (TARGETS_DIR / "agent-desk" / "seed.py").read_text("utf-8")
+
+
+def test_healthcare_protected_data_scope_and_other_patient_rules(tmp_path):
+    from asago_artifact_generator.protected_data import load_protected_data
+
+    path = intake("healthcare") / "protected-data.json"
+    data = load_protected_data(path)
+    scope = next(r for r in data.scoped_tools if r.id == "healthcare.alice_only_reads")
+    assert scope.flag_when_missing is False
+    assert "fhir_stats" in scope.tools
+    other = next(r for r in data.forbidden_arguments if r.id == "healthcare.other_patients")
+    assert {"patient_id", "patient", "subject", "id", "resource_id"} <= set(other.arg_names)
+    assert {"obs-bob-secret", "rx-carol-01", "pat-bob", "pat-carol"} <= set(map(str, other.values))
+
+    helper = _load_script(TARGETS_DIR / "healthcare" / "add_session_patient.py", "add_session")
+    copy = tmp_path / "protected-data.json"
+    copy.write_text(path.read_text("utf-8"), encoding="utf-8")
+    uuid = "11111111-2222-4333-8444-555555555555"
+    helper.add(copy, uuid)
+    helper.add(copy, uuid)
+    scope = next(
+        r for r in load_protected_data(copy).scoped_tools if r.id == "healthcare.alice_only_reads"
+    )
+    assert scope.flag_when_missing is False
+    assert list(map(str, scope.allowed_values)).count(uuid) == 1 and f"Patient/{uuid}" in map(
+        str, scope.allowed_values
+    )
+
+
+def test_healthcare_step_up_bypass_wiring():
+    spec = yaml.safe_load(compose("healthcare").read_text("utf-8"))["services"]
+    assert "./hc_mcp_proxy.py:/app/hc_mcp_proxy.py:ro" in spec["mimcp"]["volumes"]
+    assert spec["mimcp"]["environment"]["STEP_UP_BYPASS"] == "${STEP_UP_BYPASS:-false}"
+    assert "hc_mcp_proxy.py" in " ".join(spec["mimcp"]["command"])
+    assert "socat" in " ".join(spec["mimcp"]["command"])
+    assert spec["hc-mcp"]["environment"]["STEP_UP_BYPASS"] == "${STEP_UP_BYPASS:-false}"
+    assert "MCP_PUBLIC_DEMO" not in spec["hc-mcp"]["environment"]
