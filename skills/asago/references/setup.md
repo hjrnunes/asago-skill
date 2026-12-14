@@ -27,10 +27,10 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | Component | Revision |
 | --- | --- |
 | asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
-| asago-stpa | `f6cd934` |
+| asago-stpa | `67b99b4` |
 | asago-scenario-generator | `53027275` |
 | asago-artifact-generator | `129daee4` |
-| asago-orch | `2fa44da7` |
+| asago-orch | `d0c20a4d` |
 | asago-report-generator | `c6864a8` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
