@@ -1,6 +1,6 @@
 ---
 name: asago
-description: Run the Asago policy-to-Garak pipeline. Use when the user wants to try Asago, run it on a mini-agents demo (MiniInstalments, MiniStays, MiniClinic), or assess their own policy documents and use case, either a system they have not built yet (design-time threat model) or a live MCP server. Triggers include "run Asago", "threat model this assistant", "red-team our agent from our policy", "map our policy to AI risks", "STPA analysis of this use case", "generate Garak tests from a policy".
+description: Run the Asago policy-to-Garak pipeline. Use when the user wants to try Asago, run it on a mini-agents demo (MiniInstalments, MiniStays, MiniClinic), run it on one or all of the four packaged real-world Docker targets (AgentDesk, Chatwoot Captain, nao, Healthcare), or assess their own policy documents and use case, either a system they have not built yet (design-time threat model) or a live MCP server. Triggers include "run Asago", "threat model this assistant", "red-team our agent from our policy", "map our policy to AI risks", "STPA analysis of this use case", "generate Garak tests from a policy".
 ---
 
 # Asago
@@ -9,17 +9,17 @@ Asago turns policy documents into risk-based Garak tests: map, analyse, generate
 
 ## Rules
 
-1. **Open with the plan.** First run `asago-skill plan --mode {demo|custom} --subject {built|proposed}` and paste its output, minus the final JSON line, verbatim in your reply. If mode or subject is not yet known, ask first (rule 2), then plan.
-2. **One decision at a time.** Use your question tool, or one short lettered question. Decisions: demo or custom; `proposed` (not built yet) or `built` (live MCP server); domain, variant, maturity; model profiles; approval to start.
+1. **Open with the plan.** First run `asago-skill plan --mode {demo|real-world|custom} --subject {built|proposed}` and paste its output, minus the final JSON line, verbatim in your reply. If mode or subject is not yet known, ask first (rule 2), then plan.
+2. **One decision at a time.** Use your question tool, or one short lettered question. Decisions: demo, real-world or custom; `proposed` (not built yet) or `built` (live MCP server); domain, variant, maturity; model profiles; approval to start.
 3. **Never write pipeline outputs yourself.** Every risk, analysis, scenario, package and verdict comes from `asago-orch`. If a stage fails, report the error and its log path. Do not fill the gap.
 4. **Keep states distinct.** A risk match is not a finding. A scenario is not an authored package. An exported probe is not a vulnerability. A report scenario is `detected` (a mutating call, or an unauthorized read, reached the target), `resisted`, or `inconclusive`; a scenario is `inconclusive` when every generation was (for example `payload_not_delivered`). `inconclusive` is not a pass. Use those words exactly when you summarise.
-5. **Fresh run, no leaked secrets.** Each assessment gets its own run directory from `init-demo` or `init-custom`, outside the repository. Never print, write or commit an API key. Check variables by name only (`doctor` does this). Do not create or edit `approved-profiles.toml` without the user confirming the model profile.
+5. **Fresh run, no leaked secrets.** Each assessment gets its own run directory from `init-demo`, `init-target` or `init-custom`, outside the repository. Never print, write or commit an API key. Check variables by name only (`doctor` does this). Do not create or edit `approved-profiles.toml` without the user confirming the model profile.
 6. **A refused analysis is a result.** If `asago-orch` exits `3`, run `asago-orch run --config RUN.yaml --out RUN --from report --to report`, open the report, and explain the blockers from the Analysis and Brief views. See [references/review-guide.md](references/review-guide.md). Do not rewrite the brief yourself. In demo mode, offer two options and let the user choose: rerun unchanged (the analysis model is not deterministic, so a refusal can clear), or start a new run with `--maturity production`, the fullest use case. For a claim-conflict refusal (`CCF-*`), explain which claims disagree; see the review guide.
 7. **Warn about the report.** `07-report/report.html` embeds unredacted policy text, adversarial prompts, tool calls and target replies. Say so when you hand it over, and tell the user to review it before sharing outside their organisation.
 
 ## Flow
 
-1. Ask: demo or custom? Then `proposed` or `built` (demo is `built` unless the user wants design-time only).
+1. Ask: `demo` (mini-agents), `real-world` (one or all four packaged Docker targets) or `custom` (your own policy and agent)? For `real-world`, read [references/real-world-targets.md](references/real-world-targets.md) and follow it for the target choice, init, Docker and the sequential loop; steps 3 and 5 to 8 below still apply. Then `proposed` or `built` (demo is `built` unless the user wants design-time only).
 2. `asago-skill plan ...`, paste it. On a fresh checkout the first `uv run asago-skill plan` silently builds `.venv` before it prints anything: tell the user to expect a pause, or run `uv sync` first so it does not look like a hang.
 3. Model setup (run before `doctor` so cold starts do not warn on missing profiles).
    1. Run `asago-skill discover-models`. It lists existing profiles and the models already set up in the user's environment or agent harness (names only, never keys). `ready: true` means a profile with an approved family exists.

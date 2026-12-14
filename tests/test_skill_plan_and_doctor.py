@@ -36,9 +36,9 @@ def test_plan_is_deterministic_and_complete(mode, subject):
         assert "execute: run Garak" in first
 
 
-def test_four_plans_differ():
+def test_every_plan_differs():
     texts = {plan.render_plan(m, s) for m in plan.MODES for s in plan.SUBJECTS}
-    assert len(texts) == 4
+    assert len(texts) == len(plan.MODES) * len(plan.SUBJECTS)
 
 
 @pytest.mark.parametrize("mode,subject", [("demo", "built"), ("custom", "proposed")])

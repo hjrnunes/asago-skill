@@ -12,14 +12,14 @@ Every `asago-skill` command prints readable text, then one JSON object on the la
 ## Commands
 
 ```text
-asago-skill plan --mode {demo|custom} --subject {built|proposed}
+asago-skill plan --mode {demo|custom|real-world} --subject {built|proposed}
 asago-skill discover-models [--profiles-file FILE] [--approved-profiles FILE] [--probe-local]
 asago-skill configure-profile --name NAME --base-url URL --model MODEL (--api-key-env VAR | --no-api-key)
                    [--context-window N] [--max-completion-tokens N] [--profiles-file FILE]
                    [--approve-family [FAMILY]] [--approved-profiles FILE] [--overwrite]
 asago-skill doctor [--run-yaml RUN.yaml] [--pipeline-profile NAME] [--map-profile N] [--stpa-profile N]
                    [--generate-profile N] [--author-profile N] [--target-model-profile N]
-                   [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom}]
+                   [--workspace DIR] [--subject {built|proposed}] [--mode {demo|custom|real-world}]
                    [--stack {auto|compose|host}] [--check-ports] [--mini-agents-dir DIR]
                    [--approved-profiles FILE] [--profiles-file FILE] [--mimcp-port N]
                    [--target-profile F] [--runtime-contract F]
@@ -40,6 +40,12 @@ asago-skill init-custom --subject {proposed|built} --policy FILE... --use-case F
                    [--mimcp-port N] [--clean-siblings] [--prefilter-profile PATH]
                    [--protected-data FILE]
                    [--adaptive-attempts N] [--adaptive-strategy S] [--attacker-profile NAME] [--attacker-uri URI]
+asago-skill list-targets
+asago-skill init-target --target {agent-desk|chatwoot-captain|nao|healthcare|all} --out PATH
+                   [--subject {built|proposed}] [--model-id ID] [--pipeline-profile N] [--author-profile N]
+                   [--target-model-profile N] [--profiles-file F] [--approved-profiles-file F]
+                   [--max-per-cell N] [--no-protected-data] [--prefilter-profile PATH]
+                   [--adaptive-attempts N] [--adaptive-strategy S] [--attacker-profile NAME] [--attacker-uri URI]
 asago-skill scaffold-mcp --url URL --out DIR
 asago-skill seal-target-profile PATH/target-profile.json
 ```
@@ -49,6 +55,10 @@ asago-skill seal-target-profile PATH/target-profile.json
 Flag names differ by command: `init-demo` and `init-custom` take `--out-dir` (a new, empty run directory; default `~/.asago/runs/<stamp>-<label>`), `scaffold-mcp` takes `--out`, and `asago-orch` takes `--out RUN`. `plan` takes its flags directly and writes nothing; `init-demo` writes `RUN.yaml`, which holds the resolved `garak` command.
 
 `export-env` is the one command whose output carries the key: it prints POSIX-quoted `export` lines for `eval`, writes no JSON line, and reports errors on stderr (exit `3`). `setup` prints progress per step and ends with the JSON summary. `init-*` and `doctor` print `WARNING:` lines (also in `warnings`) when the target model defaults to the pipeline model, and `init-*` lists `sibling_runs`.
+
+### Real-world targets
+
+`list-targets` prints the four packaged Docker targets (`name`, `domain`, `tool_count`, `ports`, `docker_required`, `licence_notice`, `post_boot_hook`). `init-target` is a thin wrapper of `init-custom` over a target's sealed `intake/` files; see [real-world-targets.md](real-world-targets.md). `--out` is the run directory; with `--target all` it is the parent of four run directories, and the JSON is `{mode: "real-world", subject, out, targets: [...]}`. Each entry has the `init-custom` fields plus `real_world` (`target`, `compose_dir`, `compose_up`, `compose_down`, `env_vars`, `licence_notice`, `post_boot_hook`, `doctor_cmd`). `built` wires `inputs/protected-data.json` unless `--no-protected-data`, and writes the target model id into the copied `garak-deployment.yaml` (exit `2` before any directory exists if no model id resolves). `--max-per-cell N` (above `0`) writes `max_per_cell` into `RUN.yaml`. `doctor --mode real-world` checks like `--mode custom`; with `--check-ports` it also needs Docker Compose v2 (`needs_input` when missing).
 
 ### discover-models and configure-profile
 
@@ -87,6 +97,7 @@ Report states, as `asago-orch summary` and the report show them: `detected` (a m
 asago-orch run --config RUN.yaml --out RUN                          # all stages
 asago-orch run --config RUN.yaml --out RUN --from map --to generate # proposed, step 1
 asago-orch run --config RUN.yaml --out RUN --from report --to report
+asago-orch run --config RUN.yaml --out RUN --max-per-cell N          # keep at most N exports per (tool, delivery) cell; 0 = all
 asago-orch summary RUN
 ```
 

@@ -723,6 +723,10 @@ def check_stack(
             check_port(report, name, port, probes, mode)
 
 
+def _compose_ready(probes: Probes) -> bool:
+    return bool(probes.which("docker")) and probes.run(["docker", "compose", "version"])[0] == 0
+
+
 def _is_mimcp(probes: Probes, port: int) -> bool:
     # Starlette mounts `/mcp` with a 307 redirect to `/mcp/`; probe `/mcp/` first.
     for path in ("/mcp/", "/mcp"):
@@ -765,7 +769,7 @@ def check_port(report: Report, name: str, port: int, probes: Probes, mode: str =
         report.add(label, REVIEW, "closed", "start the target stack before the execute stage")
         return
     identify, who, flag = IDENTITY[name]
-    if mode == "custom":
+    if mode in ("custom", "real-world"):
         who = CUSTOM_WHO.get(name, who)
     if identify(probes, port):
         report.add(label, OK, f"listening ({who})")
@@ -867,7 +871,8 @@ def run_doctor(
         check_env(report, tuple(n for n in ENV_STACK if n != "OPENAI_API_KEY"), probes)
         check_openai_key(report, probes)
         check_adaptive(report, run_yaml_adaptive, probes)
-        chosen = choose_stack(stack, probes)
+        real_world = mode == "real-world"
+        chosen = "compose" if real_world and stack == "auto" else choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
         port = (
             mimcp_port
@@ -875,8 +880,24 @@ def run_doctor(
             or (run_yaml_ports or {}).get("mimcp")
             or resolve_mimcp_port(None, probes.env)
         )
-        check_stack(
-            report, chosen, mini_agents, garak_env, check_ports, probes, port, mode, run_yaml_ports
-        )
+        if real_world and check_ports and chosen == "compose" and not _compose_ready(probes):
+            report.add(
+                "stack:docker-compose",
+                REVIEW,
+                "Docker Compose v2 is not available",
+                "install Docker with the Compose v2 plugin: real-world targets run in containers",
+            )
+        else:
+            check_stack(
+                report,
+                chosen,
+                mini_agents,
+                garak_env,
+                check_ports,
+                probes,
+                port,
+                mode,
+                run_yaml_ports,
+            )
     check_client_compat(report, probes)
     return report

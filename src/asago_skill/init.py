@@ -351,6 +351,7 @@ def _assemble_run(
     label: str,
     clean_siblings: bool,
     protected_data: dict | None = None,
+    max_per_cell: int = 0,
 ) -> Result:
     """Finish a run directory: the built-target block, args, model assignments, RUN.yaml."""
     review: list[str] = []
@@ -391,6 +392,8 @@ def _assemble_run(
             protected_data_mod.SNAPSHOT_REL,
             json.dumps(protected_data, indent=2, sort_keys=True) + "\n",
         )
+    if max_per_cell > 0:
+        cfg["max_per_cell"] = max_per_cell
     cfg["commands"] = toolchain.commands
     args = stage_args(toolchain, model, _snapshot_prefilter(snap, prefilter_profile, run_dir))
     if args:
@@ -547,6 +550,7 @@ def init_custom(
     clean_siblings: bool = False,
     prefilter_profile: Path | None = None,
     protected_data: Path | None = None,
+    max_per_cell: int = 0,
     adaptive_attempts: int = 0,
     adaptive_strategy: str = "fresh_retry",
     attacker_profile: str | None = None,
@@ -562,6 +566,8 @@ def init_custom(
         raise InputError("at least one --policy file is required")
     if tools_completeness not in ("complete", "partial"):
         raise InputError("tools-completeness must be complete or partial")
+    if max_per_cell < 0:
+        raise InputError("--max-per-cell must be 0 or more")
     if subject == "built":
         missing = [
             flag
@@ -637,4 +643,5 @@ def init_custom(
         label=label,
         clean_siblings=clean_siblings,
         protected_data=protected_document,
+        max_per_cell=max_per_cell,
     )
