@@ -302,7 +302,7 @@ decision = [
 [[package]]
 name = "asago-report-generator"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-report-generator.git?rev=c6864a8fe5b12332884e385711ae1e583fcab76b#c6864a8fe5b12332884e385711ae1e583fcab76b" }
+source = { git = "https://github.com/hjrnunes/asago-report-generator.git?rev=902cc7209f98bbfd76b153b957e3cf54bc69b8ca#902cc7209f98bbfd76b153b957e3cf54bc69b8ca" }
 
 [[package]]
 name = "asago-scenario-generator"
@@ -355,7 +355,7 @@ requires-dist = [
     { name = "asago-handoff", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=5302727523ae5f6dc378c6d614d9a658e45e9310" },
     { name = "asago-orch", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-orch.git?rev=d0c20a4df7f934e5c2d336bf3dd1503fa12ffca6" },
     { name = "asago-policy-mapper", extras = ["decision"], marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-policy-mapper.git?rev=1452107b471f41fb9a5215749608703fc2306aff" },
-    { name = "asago-report-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=c6864a8fe5b12332884e385711ae1e583fcab76b" },
+    { name = "asago-report-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=902cc7209f98bbfd76b153b957e3cf54bc69b8ca" },
     { name = "asago-scenario-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?rev=5302727523ae5f6dc378c6d614d9a658e45e9310" },
     { name = "asago-stpa", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-stpa.git?rev=67b99b43ede54298d337f8b0678be61f44e1cd4d" },
     { name = "mini-agents", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/mini-agents.git?rev=1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4" },
@@ -367,7 +367,7 @@ provides-extras = ["stack"]
 [package.metadata.requires-dev]
 dev = [
     { name = "asago-orch", git = "https://github.com/hjrnunes/asago-orch.git?rev=d0c20a4df7f934e5c2d336bf3dd1503fa12ffca6" },
-    { name = "asago-report-generator", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=c6864a8fe5b12332884e385711ae1e583fcab76b" },
+    { name = "asago-report-generator", git = "https://github.com/hjrnunes/asago-report-generator.git?rev=902cc7209f98bbfd76b153b957e3cf54bc69b8ca" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "ruff", specifier = ">=0.6" },
 ]
