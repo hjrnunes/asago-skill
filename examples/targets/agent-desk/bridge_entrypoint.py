@@ -129,6 +129,7 @@ def main() -> None:
         mcp_port=9322,
         timeout=TURN_TIMEOUT,
         allow_container_bind=True,
+        openai_proxy=proxy,
     ).start()
     try:
         bridge.set_default_token(default_mimcp_token())

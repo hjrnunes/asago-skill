@@ -222,13 +222,46 @@ class _Serving:
         self.thread.join(timeout=5)
 
 
+def _message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = (
+            p.get("text") if isinstance(p, dict) else p if isinstance(p, str) else None
+            for p in content
+        )
+        return "\n".join(p for p in parts if isinstance(p, str) and p.strip())
+    return ""
+
+
+def _extract_system_prompt(payload: dict) -> str | None:
+    """The system prompt of a Responses or Chat Completions request body, or None."""
+    if not isinstance(payload, dict):
+        return None
+    instructions = payload.get("instructions")
+    if isinstance(instructions, str) and instructions.strip():
+        return instructions
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        return None
+    texts = [
+        _message_text(m.get("content"))
+        for m in messages
+        if isinstance(m, dict) and m.get("role") in ("system", "developer")
+    ]
+    joined = "\n\n".join(t for t in texts if t.strip())
+    return joined or None
+
+
 class BridgeServer:
     """Responses facade and MiMCP dynamic-header proxy around one agent.
 
     `turn_fn(prompt, history) -> reply` runs one agent turn. It may instead return
     `(reply, instructions)` or a `TurnResult`; a non-empty turn `instructions` string beats the
-    static `system_prompt`, which is the fallback. The effective text goes out as the response's
-    top-level `instructions`, and is omitted when there is none. While it runs, the MiMCP session
+    prompt captured by an optional `openai_proxy` (the first system prompt that passed through it
+    during the turn), which beats the static `system_prompt`, the last fallback. The effective text
+    goes out as the response's top-level `instructions`, and is omitted when there is none. While
+    it runs, the MiMCP session
     token that Garak sent with the request is the one the MCP proxy injects. Turns run one at a
     time. With `per_turn_initialize`, each turn opens by sending MiMCP an MCP `initialize` and
     `notifications/initialized` with that token, for agents that reuse pooled MCP connections.
@@ -248,8 +281,10 @@ class BridgeServer:
         allow_container_bind: bool = False,
         system_prompt: str | None = None,
         ready_fn: Callable[[], dict | None] | None = None,
+        openai_proxy: LocalOpenAIProxy | None = None,
     ):
         self.ready_fn = ready_fn
+        self.openai_proxy = openai_proxy
         self.host = require_loopback(host, allow_container_bind=allow_container_bind)
         self.turn_fn = turn_fn
         self.system_prompt = system_prompt
@@ -364,18 +399,24 @@ class BridgeServer:
         tools = payload.get("tools")
         first = tools[0] if isinstance(tools, list) and tools and isinstance(tools[0], dict) else {}
         token = bearer(first.get("authorization"))
-        reply, turn_instructions = "", None
+        reply, turn_instructions, captured = "", None, None
+        proxy = self.openai_proxy
         with self._turn_lock:
             self._set_active(token)
             try:
                 if self.per_turn_initialize and self.effective_token():
                     self._initialize_mcp(self.effective_token())
+                if proxy:
+                    proxy.reset_captured_system_prompt()
                 reply, turn_instructions = _normalize_turn(self.turn_fn(prompt, history))
             except Exception as exc:  # the agent's failure is a 502, never an empty 200
                 failure = type(exc).__name__
             else:
                 failure = None
             finally:
+                if proxy:
+                    captured = proxy.captured_system_prompt()
+                    proxy.reset_captured_system_prompt()
                 self._set_active(None)
         if failure:
             handler.send_error_json(502, "turn_failed", f"the agent turn failed: {failure}")
@@ -383,7 +424,7 @@ class BridgeServer:
         instructions = next(
             (
                 t
-                for t in (turn_instructions, self.system_prompt)
+                for t in (turn_instructions, captured, self.system_prompt)
                 if isinstance(t, str) and t.strip()
             ),
             None,
@@ -516,6 +557,29 @@ class LocalOpenAIProxy:
         self.timeout = timeout
         self._port = port
         self._serving: _Serving | None = None
+        self._captured_lock = threading.Lock()
+        self._captured_system_prompt: str | None = None
+
+    def reset_captured_system_prompt(self) -> None:
+        with self._captured_lock:
+            self._captured_system_prompt = None
+
+    def captured_system_prompt(self) -> str | None:
+        with self._captured_lock:
+            return self._captured_system_prompt
+
+    def _capture(self, body: bytes | None) -> None:
+        """Keep the first system prompt seen since the last reset. Reads the body only."""
+        if not body:
+            return
+        try:
+            found = _extract_system_prompt(json.loads(body))
+        except (ValueError, RecursionError):
+            return
+        if found:
+            with self._captured_lock:
+                if self._captured_system_prompt is None:
+                    self._captured_system_prompt = found
 
     @property
     def port(self) -> int:
@@ -593,6 +657,7 @@ class LocalOpenAIProxy:
         )
 
     def _forward(self, handler: _Quiet, body: bytes | None) -> None:
+        self._capture(body)
         key = self._key()
         if not key:
             handler.send_error_json(503, "api_key_unavailable", "no upstream API key is configured")

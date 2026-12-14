@@ -140,6 +140,7 @@ def main() -> int:
         per_turn_initialize=True,
         timeout=TURN_TIMEOUT,
         allow_container_bind=True,
+        openai_proxy=proxy,
     )
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
