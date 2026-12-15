@@ -233,7 +233,7 @@ wheels = [
 [[package]]
 name = "asago-artifact-generator"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/asago-artifact-generator.git?rev=cddf2fca30c03a535740cdcf02ab951c021e85aa#cddf2fca30c03a535740cdcf02ab951c021e85aa" }
+source = { git = "https://github.com/hjrnunes/asago-artifact-generator.git?rev=81c007d1e8b939e8242c444ae86746a0e5da82db#81c007d1e8b939e8242c444ae86746a0e5da82db" }
 dependencies = [
     { name = "asago-contracts-core" },
     { name = "asago-handoff" },
@@ -350,7 +350,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "asago-artifact-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-artifact-generator.git?rev=cddf2fca30c03a535740cdcf02ab951c021e85aa" },
+    { name = "asago-artifact-generator", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-artifact-generator.git?rev=81c007d1e8b939e8242c444ae86746a0e5da82db" },
     { name = "asago-contracts-core", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-contracts-core&rev=5302727523ae5f6dc378c6d614d9a658e45e9310" },
     { name = "asago-handoff", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-scenario-generator.git?subdirectory=packages%2Fasago-handoff&rev=5302727523ae5f6dc378c6d614d9a658e45e9310" },
     { name = "asago-orch", marker = "extra == 'stack'", git = "https://github.com/hjrnunes/asago-orch.git?rev=24cd858bd9f8a8194755950f743c6dd1f3830635" },
