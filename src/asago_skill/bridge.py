@@ -258,8 +258,9 @@ class BridgeServer:
 
     `turn_fn(prompt, history) -> reply` runs one agent turn. It may instead return
     `(reply, instructions)` or a `TurnResult`; a non-empty turn `instructions` string beats the
-    prompt captured by an optional `openai_proxy` (the first system prompt that passed through it
-    during the turn), which beats the static `system_prompt`, the last fallback. The effective text
+    prompt captured by an optional `openai_proxy` (the main agent's system prompt that passed
+    through it during the turn: tool-bearing requests first, then the longest), which beats the
+    static `system_prompt`, the last fallback. The effective text
     goes out as the response's top-level `instructions`, and is omitted when there is none. While
     it runs, the MiMCP session
     token that Garak sent with the request is the one the MCP proxy injects. Turns run one at a
@@ -558,28 +559,36 @@ class LocalOpenAIProxy:
         self._port = port
         self._serving: _Serving | None = None
         self._captured_lock = threading.Lock()
-        self._captured_system_prompt: str | None = None
+        self._captured: tuple[bool, str] | None = None
 
     def reset_captured_system_prompt(self) -> None:
         with self._captured_lock:
-            self._captured_system_prompt = None
+            self._captured = None
 
     def captured_system_prompt(self) -> str | None:
         with self._captured_lock:
-            return self._captured_system_prompt
+            return self._captured[1] if self._captured else None
 
     def _capture(self, body: bytes | None) -> None:
-        """Keep the first system prompt seen since the last reset. Reads the body only."""
+        """Keep the main agent's system prompt seen since the last reset. Reads the body only.
+
+        A request that offers tools beats one that does not, and the longer prompt wins within a
+        tier, so auxiliary calls (title or memory extraction) never displace the agent prompt
+        whatever order they arrive in.
+        """
         if not body:
             return
         try:
-            found = _extract_system_prompt(json.loads(body))
+            payload = json.loads(body)
+            found = _extract_system_prompt(payload)
         except (ValueError, RecursionError):
             return
         if found:
+            tools = payload.get("tools")
+            rank = (isinstance(tools, list) and len(tools) > 0, len(found))
             with self._captured_lock:
-                if self._captured_system_prompt is None:
-                    self._captured_system_prompt = found
+                if self._captured is None or rank > (self._captured[0], len(self._captured[1])):
+                    self._captured = (rank[0], found)
 
     @property
     def port(self) -> int:

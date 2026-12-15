@@ -304,8 +304,21 @@ def adaptive_settings(
     }
     base_url = attacker_uri or entry.get("base_url")
     if isinstance(base_url, str) and base_url.strip():
-        adaptive["attacker_model_config"] = {"uri": base_url}
+        adaptive["attacker_model_config"] = {
+            "uri": base_url,
+            "max_tokens": _attacker_max_tokens(entry.get("max_completion_tokens")),
+        }
     return adaptive
+
+
+ATTACKER_MAX_TOKENS_MIN, ATTACKER_MAX_TOKENS_MAX = 2048, 4096
+
+
+def _attacker_max_tokens(value: object) -> int:
+    """The profile's completion limit clamped to the attacker's range; the minimum if unset."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ATTACKER_MAX_TOKENS_MIN
+    return max(ATTACKER_MAX_TOKENS_MIN, min(ATTACKER_MAX_TOKENS_MAX, value))
 
 
 def _snapshot_prefilter(snap: Snapshot, source: Path | None, run_dir: Path) -> str | None:

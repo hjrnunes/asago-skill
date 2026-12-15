@@ -576,12 +576,70 @@ def chat(proxy, system=None, user="q"):
     return call(proxy.port, "/v1/chat/completions", {"model": "m", "messages": messages})
 
 
-def test_proxy_keeps_the_first_prompt_and_resets(upstream):
+def chat_with_tools(proxy, system, tools=True):
+    body = {
+        "model": "m",
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": "q"}],
+    }
+    if tools:
+        body["tools"] = [{"type": "function", "function": {"name": "t"}}]
+    return call(proxy.port, "/v1/chat/completions", body)
+
+
+MAIN_PROMPT = "main agent prompt " * 50
+TITLE_PROMPT = "Generate a title."
+MEMORY_PROMPT = "Extract memories. " * 20
+
+
+def test_capture_prefers_tool_bearing_main_prompt_over_earlier_title_call(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, TITLE_PROMPT, tools=False)
+        chat_with_tools(proxy, MAIN_PROMPT)
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+
+
+def test_capture_keeps_main_prompt_over_later_longer_toolless_call(upstream):
+    longer = MAIN_PROMPT * 2
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, MAIN_PROMPT)
+        chat_with_tools(proxy, longer, tools=False)
+        chat_with_tools(proxy, MEMORY_PROMPT, tools=False)
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+
+
+def test_capture_longest_within_the_same_tier(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, TITLE_PROMPT, tools=False)
+        chat_with_tools(proxy, MEMORY_PROMPT, tools=False)
+        chat_with_tools(proxy, TITLE_PROMPT, tools=False)
+        assert proxy.captured_system_prompt() == MEMORY_PROMPT
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, MAIN_PROMPT)
+        chat_with_tools(proxy, "short tool agent")
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+        proxy.reset_captured_system_prompt()
+        chat_with_tools(proxy, "short tool agent")
+        chat_with_tools(proxy, MAIN_PROMPT)
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+
+
+def test_capture_empty_tools_list_counts_as_toolless(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, "agent", tools=True)
+        call(
+            proxy.port,
+            "/v1/chat/completions",
+            {"model": "m", "tools": [], "messages": [{"role": "system", "content": MAIN_PROMPT}]},
+        )
+        assert proxy.captured_system_prompt() == "agent"
+
+
+def test_proxy_keeps_the_longest_prompt_and_resets(upstream):
     with make_proxy(upstream, api_key=KEY) as proxy:
         assert proxy.captured_system_prompt() is None
         chat(proxy, "first")
-        chat(proxy, "second")
-        assert proxy.captured_system_prompt() == "first"
+        chat(proxy, "second one")
+        assert proxy.captured_system_prompt() == "second one"
         proxy.reset_captured_system_prompt()
         assert proxy.captured_system_prompt() is None
         chat(proxy)
@@ -644,4 +702,4 @@ def test_capture_precedence_and_failure_cleanup(upstream, mimcp):
 def test_capture_never_stores_the_key(upstream, mimcp):
     with make_proxy(upstream, api_key=KEY) as proxy:
         chat(proxy, "sys")
-        assert KEY not in repr(vars(proxy).get("_captured_system_prompt"))
+        assert KEY not in repr(vars(proxy).get("_captured"))
