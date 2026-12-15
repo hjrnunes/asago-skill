@@ -52,6 +52,17 @@ def test_list_targets_returns_all_four_in_order():
     assert by_name["nao"]["licence_notice"] is None
     assert by_name["healthcare"]["post_boot_hook"]["uuid_pattern"] == "active patient id: <uuid>"
     assert by_name["agent-desk"]["post_boot_hook"] is None
+    assert all(t["summary"] for t in targets)
+    assert {n for n, t in by_name.items() if t["starter_recommended"]} == {"nao"}
+    assert {n: t["paired_control"] for n, t in by_name.items()} == {
+        "agent-desk": "REQUIRE_CONFIRMATION=true",
+        "nao": None,
+        "chatwoot-captain": None,
+        "healthcare": "STEP_UP_BYPASS=true",
+    }
+    text_out = runner.invoke(app, ["list-targets"]).output
+    assert "recommended starter" in text_out
+    assert "paired control: STEP_UP_BYPASS=true" in text_out
     assert len(runner.invoke(app, ["list-targets", "--json"]).output.strip().splitlines()) == 1
 
 

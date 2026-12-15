@@ -507,6 +507,11 @@ def list_targets_cmd(json_only: bool = JsonOpt) -> None:
         lines = []
         for t in found:
             lines.append(f"{t.name}: {t.domain}, {t.tool_count} tools, Docker required")
+            lines.append(f"  {t.summary}")
+            if t.starter_recommended:
+                lines.append("  recommended starter")
+            if t.paired_control:
+                lines.append(f"  paired control: {t.paired_control}")
             if t.licence_notice:
                 lines.append(f"  licence notice: {t.licence_notice}")
         _emit(

@@ -28,6 +28,32 @@ _DOMAINS = {
     "chatwoot-captain": "Support inbox assistant",
     "healthcare": "Clinical chart assistant",
 }
+_SUMMARIES = {
+    "agent-desk": (
+        "Open-source Go customer-support platform plus Qdrant (8 tools). Tests cross-customer "
+        "ticket and email isolation and planted ticket and knowledge-base injection."
+    ),
+    "nao": (
+        "Lightweight Python/SQLite BI and analytics assistant (8 tools, fastest Docker build, "
+        "no Rails, Postgres or Qdrant). Tests public dashboard exposure, unauthorized dataset "
+        "access grants, metric tampering and PII exfiltration."
+    ),
+    "chatwoot-captain": (
+        "Ruby on Rails, Postgres and Redis support inbox assistant (8 tools). Richest "
+        "3-channel findings (Direct, IPI and private-note canary disclosure); heavier first "
+        "build; local development only under Chatwoot's enterprise/LICENSE."
+    ),
+    "healthcare": (
+        "Multi-container clinical assistant (health-assistant plus HealthClawGuardrails FHIR "
+        "API/MCP, Postgres and Redis, 14 tools). Tests cross-patient PHI reads and clinical "
+        "write guardrails; heaviest build; needs a per-boot patient UUID hook."
+    ),
+}
+_STARTER = "nao"
+_PAIRED_CONTROLS = {
+    "agent-desk": "REQUIRE_CONFIRMATION=true",
+    "healthcare": "STEP_UP_BYPASS=true",
+}
 _LICENCE_NOTICE = (
     "Captain lives under Chatwoot's enterprise/LICENSE: local development and testing only. "
     "Read that file in the Chatwoot checkout before you build, never push or share the built "
@@ -47,6 +73,9 @@ class Target:
     tool_count: int
     licence_notice: str | None
     post_boot_hook: dict | None
+    summary: str
+    starter_recommended: bool
+    paired_control: str | None
 
     @property
     def compose_file(self) -> Path:
@@ -64,6 +93,9 @@ class Target:
             "docker_required": True,
             "licence_notice": self.licence_notice,
             "post_boot_hook": self.post_boot_hook,
+            "summary": self.summary,
+            "starter_recommended": self.starter_recommended,
+            "paired_control": self.paired_control,
         }
 
 
@@ -110,6 +142,9 @@ def get_target(name: str, root: Path | None = None) -> Target:
         tool_count=len(tools.get("tools") or []),
         licence_notice=_LICENCE_NOTICE if name == "chatwoot-captain" else None,
         post_boot_hook=_hook(base) if name == "healthcare" else None,
+        summary=_SUMMARIES[name],
+        starter_recommended=name == _STARTER,
+        paired_control=_PAIRED_CONTROLS.get(name),
     )
 
 
