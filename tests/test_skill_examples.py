@@ -38,6 +38,19 @@ def test_targets_present():
     assert sorted(p.name for p in TARGETS_DIR.iterdir() if (p / "intake").is_dir()) == NAMES
 
 
+def test_healthcare_propose_tools_stage_and_commit_changes():
+    path = intake("healthcare") / "target-profile.json"
+    assert target_files.profile_problems(path) == []
+    effects = {
+        i["tool_name"]: i["likely_state_effect"]
+        for i in json.loads(path.read_text("utf-8"))["interpretations"]
+    }
+    assert effects["fhir_propose_write"] == "stages"
+    assert effects["action_propose"] == "stages"
+    assert effects["fhir_commit_write"] == "changes"
+    assert effects["action_status"] == "none"
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_intake_files_valid_and_sealed(name):
     d = intake(name)
