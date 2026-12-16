@@ -29,9 +29,9 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 | asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
 | asago-stpa | `faa7fb3f` |
 | asago-scenario-generator | `53027275` |
-| asago-artifact-generator | `81c007d1` |
+| asago-artifact-generator | `215d13f2` |
 | asago-orch | `24cd858b` |
-| asago-report-generator | `a284cd95` |
+| asago-report-generator | `41d97ae8` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
 | garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `08f03893` |
