@@ -54,21 +54,21 @@ allow-direct-references = true
 # The mapper asks for ai-atlas-nexus@main; hold it at the commit its own lock file uses.
 override-dependencies = [
     "ai-atlas-nexus @ git+https://github.com/IBM/ai-atlas-nexus.git@c7a53040c45761376993386b0416a2b977591426",
-    "asago-contracts-core @ git+https://github.com/hjrnunes/asago-scenario-generator.git@4a64189c6f4e7921f602bf326b00263f2a67868e#subdirectory=packages/asago-contracts-core",
-    "asago-handoff @ git+https://github.com/hjrnunes/asago-scenario-generator.git@4a64189c6f4e7921f602bf326b00263f2a67868e#subdirectory=packages/asago-handoff",
+    "asago-contracts-core @ git+https://github.com/hjrnunes/asago-scenario-generator.git@259d051a575210bcbf5e4915639c6b799928e94e#subdirectory=packages/asago-contracts-core",
+    "asago-handoff @ git+https://github.com/hjrnunes/asago-scenario-generator.git@259d051a575210bcbf5e4915639c6b799928e94e#subdirectory=packages/asago-handoff",
 ]
 
 [tool.uv.sources]
 asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "1452107b471f41fb9a5215749608703fc2306aff" }
 asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "faa7fb3f9e2a5b843f391f9416f4286bdd86fd24" }
-asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "4a64189c6f4e7921f602bf326b00263f2a67868e" }
+asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "259d051a575210bcbf5e4915639c6b799928e94e" }
 asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "ff1874e97a23f805fb3d757a98e902bb8b207d24" }
 asago-orch = { git = "https://github.com/hjrnunes/asago-orch.git", rev = "24cd858bd9f8a8194755950f743c6dd1f3830635" }
 asago-report-generator = { git = "https://github.com/hjrnunes/asago-report-generator.git", rev = "58494f7125deb5d4d34988dad40195a2caad3937" }
 mini-agents = { git = "https://github.com/hjrnunes/mini-agents.git", rev = "1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4" }
 # The producer and consumer share two sub-packages that live in the producer repository.
-asago-contracts-core = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "4a64189c6f4e7921f602bf326b00263f2a67868e", subdirectory = "packages/asago-contracts-core" }
-asago-handoff = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "4a64189c6f4e7921f602bf326b00263f2a67868e", subdirectory = "packages/asago-handoff" }
+asago-contracts-core = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "259d051a575210bcbf5e4915639c6b799928e94e", subdirectory = "packages/asago-contracts-core" }
+asago-handoff = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "259d051a575210bcbf5e4915639c6b799928e94e", subdirectory = "packages/asago-handoff" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
