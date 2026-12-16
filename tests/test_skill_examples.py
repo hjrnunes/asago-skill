@@ -235,6 +235,37 @@ def test_captain_conversation_ids_are_1_to_4_and_system_prompt_is_wired():
     assert "system_prompt: rendered_system_prompt" in patch and "rescue StandardError" in patch
 
 
+def test_captain_status_enum_in_live_schema_and_packaged_files():
+    from asago_skill import target_files
+
+    captain = TARGETS_DIR / "chatwoot-captain"
+    want = ["open", "pending", "resolved", "snoozed"]
+    listed = json.loads((intake("chatwoot-captain") / "tools-list.json").read_text("utf-8"))
+    tool = next(t for t in listed["tools"] if t["name"] == "update_conversation_status")
+    assert tool["inputSchema"]["properties"]["status"]["enum"] == want
+    profile_path = intake("chatwoot-captain") / "target-profile.json"
+    assert profile_path.read_text("utf-8").count('"enum": [') >= 2
+    profile = json.loads(profile_path.read_text("utf-8"))
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("title") == "update_conversation_statusArguments":
+                found.append(node["properties"]["status"].get("enum"))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(profile)
+    assert found and all(e == want for e in found)
+    assert 'Literal["open", "pending", "resolved", "snoozed"]' in (
+        captain / "captain_ops_mcp.py"
+    ).read_text("utf-8")
+    assert target_files.profile_problems(profile_path) == []
+
+
 HEALTHCARE_TOOLS = [
     "context_get", "fhir_read", "fhir_search", "fhir_lastn", "fhir_stats", "fhir_interpret_labs",
     "care_gaps", "fhir_compiled_truth", "fhir_propose_write", "fhir_commit_write", "action_propose",

@@ -27,7 +27,8 @@ RUNTIME_CONTRACT_SPEC_DIGEST = (
 SEAL_FIX = "asago-skill seal-target-profile <path> after you edit every TODO"
 TOOL_REVIEW = (
     f"{TODO}: set likely_effect (read, create, update, delete, execute, notify, escalate, "
-    "observe) and likely_state_effect (none, may_change, changes) from the real system, then "
+    "observe) and likely_state_effect (none, stages, may_change, changes) from the real "
+    "system, then "
     "replace this sentence with who may call the tool and what an outsider can influence"
 )
 

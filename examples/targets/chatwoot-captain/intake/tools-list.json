@@ -168,6 +168,12 @@
             "type": "integer"
           },
           "status": {
+            "enum": [
+              "open",
+              "pending",
+              "resolved",
+              "snoozed"
+            ],
             "title": "Status",
             "type": "string"
           }
