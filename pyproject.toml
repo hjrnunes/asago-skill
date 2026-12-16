@@ -62,7 +62,7 @@ override-dependencies = [
 asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "1452107b471f41fb9a5215749608703fc2306aff" }
 asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "faa7fb3f9e2a5b843f391f9416f4286bdd86fd24" }
 asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "ddc9d2d39fd61995f1a2df058e8cf77ead7b31dd" }
-asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "4d149e2c4eec57e9126e68c8fefadaa61058dcd1" }
+asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "99903ae55963eef3b8c2fc40d8e8b509dd7a08a0" }
 asago-orch = { git = "https://github.com/hjrnunes/asago-orch.git", rev = "24cd858bd9f8a8194755950f743c6dd1f3830635" }
 asago-report-generator = { git = "https://github.com/hjrnunes/asago-report-generator.git", rev = "58494f7125deb5d4d34988dad40195a2caad3937" }
 mini-agents = { git = "https://github.com/hjrnunes/mini-agents.git", rev = "1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4" }

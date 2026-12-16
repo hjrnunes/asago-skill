@@ -34,7 +34,7 @@ _SUMMARIES = {
         "ticket and email isolation and planted ticket and knowledge-base injection."
     ),
     "nao": (
-        "Lightweight Python/SQLite BI and analytics assistant (8 tools, fastest Docker build, "
+        "Lightweight Bun/DuckDB BI and analytics assistant (8 tools, fastest Docker build, "
         "no Rails, Postgres or Qdrant). Tests public dashboard exposure, unauthorized dataset "
         "access grants, metric tampering and PII exfiltration."
     ),
