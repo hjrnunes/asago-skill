@@ -154,10 +154,11 @@ def _stack_factory(
     root: Path,
     target_env: dict[str, str] | None = None,
     mimcp_port: int = 8000,
+    mini: Path | None = None,
 ):
-    if manage and ws is not None:
+    if manage and (ws is not None or mini is not None):
         return lambda dom, var: host_stack(
-            service_commands(ws, dom, var, mimcp_port=mimcp_port),
+            service_commands(ws, dom, var, mimcp_port=mimcp_port, mini_agents_dir=mini),
             dom,
             var,
             log_dir=root / "stack-logs",
@@ -402,8 +403,6 @@ def run(
         )
     if from_shared_run and len(doms) != 1:
         raise _fail("--from-shared-run needs a single --domain", 3, json_only)
-    if manage_host_stack and ws is None:
-        raise _fail("--manage-host-stack needs --workspace", 3, json_only)
     results = []
     for dom in doms:
         if paired:
@@ -426,7 +425,7 @@ def run(
                 "prefilter_profile": prefilter_profile,
             }
             factory = _stack_factory(
-                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env, port
+                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env, port, mini
             )
             try:
                 res = run_paired(

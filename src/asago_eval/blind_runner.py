@@ -46,7 +46,15 @@ def _venv_bin(workspace: Path, repo: str, exe: str) -> str:
     return str(workspace / repo / ".venv" / "bin" / exe)
 
 
-def tool_commands(workspace: Path | None, garak_cmd: str | None) -> dict[str, list[str]]:
+def default_garak_env_dir() -> Path:
+    """The garak-env next to this package's checkout, else one in the current directory."""
+    packaged = Path(__file__).resolve().parents[2] / "garak-env"
+    return packaged if packaged.is_dir() else Path.cwd() / "garak-env"
+
+
+def tool_commands(
+    workspace: Path | None, garak_cmd: str | None, garak_env_dir: Path | None = None
+) -> dict[str, list[str]]:
     cmds: dict[str, list[str]] = {}
     if workspace is not None:
         for name, (repo, extra) in TOOL_BINS.items():
@@ -54,8 +62,11 @@ def tool_commands(workspace: Path | None, garak_cmd: str | None) -> dict[str, li
             cmds[name] = [_venv_bin(workspace, repo, exe), *(extra or [])]
     if garak_cmd:
         cmds["garak"] = shlex.split(garak_cmd)
-    elif workspace is not None:
-        py = workspace / "asago-skill" / "garak-env" / ".venv" / "bin" / "python"
+    else:
+        env_dir = garak_env_dir or (
+            workspace / "asago-skill" / "garak-env" if workspace else default_garak_env_dir()
+        )
+        py = env_dir / ".venv" / "bin" / "python"
         if py.exists():
             cmds["garak"] = [str(py), "-m", "garak"]
     return cmds
