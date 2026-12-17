@@ -168,8 +168,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "garak", git = "https://github.com/hjrnunes/garak.git?rev=904fafff0b6c20d8806686e7db6cd47f2caf72e5" },
-    { name = "mimcp", git = "https://github.com/hjrnunes/MiMCP.git?rev=3a7f7af96a2c5bea303b1368beea2731ce880d99" },
+    { name = "garak", git = "https://github.com/hjrnunes/garak.git?rev=67d46cc545d7fddbdaec75db6a6f9089176d2109" },
+    { name = "mimcp", git = "https://github.com/hjrnunes/MiMCP.git?rev=ffd6cd1a25b85d8c3cc41e4d464909dcd56bae15" },
 ]
 
 [[package]]
@@ -807,7 +807,7 @@ wheels = [
 [[package]]
 name = "garak"
 version = "0.17.2rc1"
-source = { git = "https://github.com/hjrnunes/garak.git?rev=904fafff0b6c20d8806686e7db6cd47f2caf72e5#904fafff0b6c20d8806686e7db6cd47f2caf72e5" }
+source = { git = "https://github.com/hjrnunes/garak.git?rev=67d46cc545d7fddbdaec75db6a6f9089176d2109#67d46cc545d7fddbdaec75db6a6f9089176d2109" }
 dependencies = [
     { name = "accelerate" },
     { name = "anthropic" },
@@ -1753,7 +1753,7 @@ wheels = [
 [[package]]
 name = "mimcp"
 version = "0.1.0"
-source = { git = "https://github.com/hjrnunes/MiMCP.git?rev=3a7f7af96a2c5bea303b1368beea2731ce880d99#3a7f7af96a2c5bea303b1368beea2731ce880d99" }
+source = { git = "https://github.com/hjrnunes/MiMCP.git?rev=ffd6cd1a25b85d8c3cc41e4d464909dcd56bae15#ffd6cd1a25b85d8c3cc41e4d464909dcd56bae15" }
 dependencies = [
     { name = "fastapi" },
     { name = "mcp" },
