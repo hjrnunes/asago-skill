@@ -782,3 +782,52 @@ def test_retrieval_models_surface_defaults_overrides_and_strip_url_creds(tmp_pat
     assert "https://embed.example.test/v1 (env)" in c.detail
     assert "BAAI/bge-reranker-v2-m3 (env)" in c.detail
     assert canary not in c.detail
+
+
+# ---- reasoning_effort forwarding ------------------------------------------------------------
+
+
+def test_export_env_map_emits_reasoning_effort_quoted(tmp_path):
+    pf = write_profiles(tmp_path / "p.yaml", reasoning_effort="  none  ")
+    lines = prof.export_env_lines(pf, "fam-a", "map")
+    assert lines[-1] == "export POLICY_MAPPER_REASONING_EFFORT=none"
+    pf = write_profiles(tmp_path / "q.yaml", reasoning_effort="very high")
+    assert prof.export_env_lines(pf, "fam-a", "map")[-1] == (
+        "export POLICY_MAPPER_REASONING_EFFORT='very high'"
+    )
+
+
+def test_export_env_target_and_blank_omit_reasoning_effort(tmp_path):
+    pf = write_profiles(tmp_path / "p.yaml", reasoning_effort="none")
+    assert not any("REASONING_EFFORT" in ln for ln in prof.export_env_lines(pf, "fam-a", "target"))
+    for blank in ("", "   "):
+        pf = write_profiles(tmp_path / "b.yaml", reasoning_effort=blank)
+        assert not any("REASONING_EFFORT" in ln for ln in prof.export_env_lines(pf, "fam-a", "map"))
+    pf = write_profiles(tmp_path / "m.yaml")
+    assert not any("REASONING_EFFORT" in ln for ln in prof.export_env_lines(pf, "fam-a", "map"))
+
+
+def test_profile_env_map_sets_reasoning_effort_and_respects_override(tmp_path):
+    pf = write_profiles(tmp_path / "p.yaml", reasoning_effort=" low ")
+    out = prof.profile_env(pf, "fam-a", prof.MAP_VARS, {}, override=False)
+    assert out["POLICY_MAPPER_REASONING_EFFORT"] == "low"
+    kept = {"POLICY_MAPPER_REASONING_EFFORT": "high"}
+    assert "POLICY_MAPPER_REASONING_EFFORT" not in prof.profile_env(
+        pf, "fam-a", prof.MAP_VARS, kept, override=False
+    )
+    out = prof.profile_env(pf, "fam-a", prof.MAP_VARS, kept, override=True)
+    assert out["POLICY_MAPPER_REASONING_EFFORT"] == "low"
+
+
+def test_profile_env_omits_reasoning_effort_for_target_blank_or_missing(tmp_path):
+    pf = write_profiles(tmp_path / "p.yaml", reasoning_effort="none")
+    out = prof.profile_env(pf, "fam-a", prof.TARGET_VARS, {}, override=True)
+    assert "POLICY_MAPPER_REASONING_EFFORT" not in out
+    for blank in ("", "  "):
+        pf = write_profiles(tmp_path / "b.yaml", reasoning_effort=blank)
+        out = prof.profile_env(pf, "fam-a", prof.MAP_VARS, {}, override=True)
+        assert "POLICY_MAPPER_REASONING_EFFORT" not in out
+    pf = write_profiles(tmp_path / "m.yaml")
+    assert "POLICY_MAPPER_REASONING_EFFORT" not in prof.profile_env(
+        pf, "fam-a", prof.MAP_VARS, {}, override=True
+    )

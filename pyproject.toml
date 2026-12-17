@@ -59,7 +59,7 @@ override-dependencies = [
 ]
 
 [tool.uv.sources]
-asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "1452107b471f41fb9a5215749608703fc2306aff" }
+asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "c33dbfe003fe750b872a6fabb64fd9cdf29f42b7" }
 asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "faa7fb3f9e2a5b843f391f9416f4286bdd86fd24" }
 asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "b60882bfd14722598a5167756ae89693b396fe63" }
 asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "99903ae55963eef3b8c2fc40d8e8b509dd7a08a0" }

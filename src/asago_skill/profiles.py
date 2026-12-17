@@ -707,6 +707,15 @@ MAP_VARS = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_
 TARGET_VARS = ("OPENAI_BASE_URL", "MODEL_ID", "OPENAI_API_KEY")
 _FIELDS = ("base_url", "model", "api_key")
 EXPORT_TARGETS = {"map": MAP_VARS, "target": TARGET_VARS}
+MAP_REASONING_EFFORT_ENV = "POLICY_MAPPER_REASONING_EFFORT"
+
+
+def _map_reasoning_effort(entry: Mapping[str, Any], variables: tuple[str, ...]) -> str | None:
+    """The profile's reasoning_effort for the policy-mapper variables, if non-blank."""
+    value = entry.get("reasoning_effort")
+    if variables == MAP_VARS and isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
 
 
 def skill_command() -> str:
@@ -742,6 +751,8 @@ def export_env_lines(profiles_file: str | Path, name: str, kind: str) -> list[st
     lines = [lines[0], lines[2], lines[1]]  # base url, key, model
     # Garak's openai.OpenAICompatible adaptive attacker reads its key from this variable.
     lines.append(f"export {ADAPTIVE_KEY_ENV}={shlex.quote(entry['api_key'])}")
+    if effort := _map_reasoning_effort(entry, EXPORT_TARGETS[kind]):
+        lines.append(f"export {MAP_REASONING_EFFORT_ENV}={shlex.quote(effort)}")
     return lines
 
 
@@ -764,6 +775,9 @@ def profile_env(
             raise InputError(f"profile {name!r} has no usable {field}")
         if override or not env.get(var):
             out[var] = value
+    effort = _map_reasoning_effort(entry, variables)
+    if effort and (override or not env.get(MAP_REASONING_EFFORT_ENV)):
+        out[MAP_REASONING_EFFORT_ENV] = effort
     return out
 
 
