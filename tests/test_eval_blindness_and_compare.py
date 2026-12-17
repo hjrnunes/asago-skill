@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -590,3 +591,89 @@ def test_workspace_defaults_garak_to_garak_env(tmp_path):
     assert br.tool_commands(tmp_path, None)["garak"] == [str(py), "-m", "garak"]
     assert br.tool_commands(tmp_path, "my garak")["garak"] == ["my", "garak"]
     assert "garak" not in br.tool_commands(tmp_path / "other", None)
+
+
+# ---- standalone host stack (no --workspace) --------------------------------------------------
+
+
+def test_service_commands_without_workspace_use_mini_agents_and_garak_env_dirs(tmp_path):
+    from asago_eval.host_stack import service_commands
+
+    mini = tmp_path / "mini"
+    (mini / ".venv/bin").mkdir(parents=True)
+    (mini / ".venv/bin/python").write_text("")
+    genv = tmp_path / "genv"
+    services = service_commands(
+        None, "miniinstalments", "unsafe", mini_agents_dir=mini, garak_env_dir=genv
+    )
+    assert services[0][0][0] == str(mini / ".venv/bin/python")
+    assert services[2][0][0] == str(mini / ".venv/bin/python")
+    assert services[1][0] == [str(genv / ".venv/bin/mimcp")]
+    assert [p for _, p in services] == [9101, 8000, 9321]
+
+
+def test_service_commands_without_workspace_or_venv_use_running_python(tmp_path):
+    from asago_eval.host_stack import service_commands
+
+    services = service_commands(None, "ministays", "safe", mini_agents_dir=tmp_path)
+    assert services[0][0][0] == sys.executable
+    assert services[1][0][0] == str(br.default_garak_env_dir() / ".venv/bin/mimcp")
+    with pytest.raises(ValueError):
+        service_commands(None, "ministays", "safe")
+
+
+def test_service_commands_explicit_mini_dir_beats_workspace(tmp_path):
+    from asago_eval.host_stack import service_commands
+
+    mini = tmp_path / "elsewhere"
+    services = service_commands(tmp_path, "ministays", "safe", mini_agents_dir=mini)
+    assert services[0][0][0] == str(mini / ".venv/bin/python")
+    assert services[1][0][0].startswith(str(tmp_path / "asago-skill/garak-env"))
+
+
+def test_standalone_garak_is_discovered_and_overridable(tmp_path):
+    py = tmp_path / "genv/.venv/bin/python"
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    assert br.tool_commands(None, None, tmp_path / "genv") == {"garak": [str(py), "-m", "garak"]}
+    assert br.tool_commands(None, "my garak", tmp_path / "genv") == {"garak": ["my", "garak"]}
+    assert br.tool_commands(None, None, tmp_path / "none") == {}
+
+
+def test_manage_host_stack_without_workspace_builds_stack_from_mini_agents_dir(
+    tmp_path, monkeypatch
+):
+    from typer.testing import CliRunner
+
+    import asago_eval.cli as ecli
+
+    seen = {}
+
+    def fake_service_commands(ws, dom, var, **kw):
+        seen["svc"] = (ws, dom, var, kw)
+        return []
+
+    class Stop(Exception):
+        pass
+
+    def fake_run_paired(**kw):
+        with kw["stack_factory"]("miniinstalments", "unsafe"):
+            pass
+        raise Stop
+
+    monkeypatch.setattr(ecli, "service_commands", fake_service_commands)
+    monkeypatch.setattr(ecli, "run_paired", fake_run_paired)
+    monkeypatch.setattr(ecli, "host_stack", lambda *a, **k: contextlib.nullcontext())
+    mini = tmp_path / "mini-agents"
+    mini.mkdir()
+    result = CliRunner().invoke(
+        ecli.app,
+        ["run", "--domain", "miniinstalments", "--variants", "both", "--paired", "--stack",
+         "host", "--manage-host-stack", "--mini-agents-dir", str(mini),
+         "--out-root", str(tmp_path / "runs"), "--json"],
+    )  # fmt: skip
+    assert "needs --workspace" not in result.output
+    assert isinstance(result.exception, Stop), result.output
+    ws, dom, var, kw = seen["svc"]
+    assert ws is None and (dom, var) == ("miniinstalments", "unsafe")
+    assert kw["mini_agents_dir"] == mini

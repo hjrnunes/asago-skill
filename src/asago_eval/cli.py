@@ -15,7 +15,7 @@ import typer
 
 from asago_eval import blind_runner as br
 from asago_eval.host_stack import host_stack, service_commands
-from asago_eval.paired import run_paired
+from asago_eval.paired import run_paired, with_local_openai_key
 from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
 from asago_skill import profiles as skill_profiles
@@ -154,10 +154,11 @@ def _stack_factory(
     root: Path,
     target_env: dict[str, str] | None = None,
     mimcp_port: int = 8000,
+    mini: Path | None = None,
 ):
-    if manage and ws is not None:
+    if manage and (ws is not None or mini is not None):
         return lambda dom, var: host_stack(
-            service_commands(ws, dom, var, mimcp_port=mimcp_port),
+            service_commands(ws, dom, var, mimcp_port=mimcp_port, mini_agents_dir=mini),
             dom,
             var,
             log_dir=root / "stack-logs",
@@ -402,8 +403,6 @@ def run(
         )
     if from_shared_run and len(doms) != 1:
         raise _fail("--from-shared-run needs a single --domain", 3, json_only)
-    if manage_host_stack and ws is None:
-        raise _fail("--manage-host-stack needs --workspace", 3, json_only)
     results = []
     for dom in doms:
         if paired:
@@ -426,7 +425,7 @@ def run(
                 "prefilter_profile": prefilter_profile,
             }
             factory = _stack_factory(
-                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env, port
+                manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env, port, mini
             )
             try:
                 res = run_paired(
@@ -485,7 +484,9 @@ def run(
             }
             if not host and ws is not None:
                 br.launch(br.compose_command(ws), rd, extra={**extra, **target_env})
-            code = br.run_blind(br.orch_command(orch_cmd, ws), rd, cfg, extra=map_env)
+            code = br.run_blind(
+                br.orch_command(orch_cmd, ws), rd, cfg, extra=with_local_openai_key(map_env)
+            )
             entry: dict[str, Any] = {
                 "domain": dom,
                 "variant": var,

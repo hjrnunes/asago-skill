@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
@@ -13,6 +14,18 @@ from asago_eval import blind_runner as br
 SHARED_ITEMS = ("01-risks", "02-analysis", "03-scenarios", "04-packages", "05-garak-scenarios")
 SHARED_FILES = ("run.json", "summary.json", "approved-profiles.toml")
 StackFactory = Callable[[str, str], AbstractContextManager[Any]]
+
+
+def with_local_openai_key(extra: dict[str, str] | None) -> dict[str, str]:
+    """Env for a local execute run: a placeholder `OPENAI_API_KEY` only when none is set.
+
+    Garak's OpenAIResponses generator aborts without a key, and the local gateway ignores it.
+    An existing key, from `extra` or the environment, is never replaced.
+    """
+    out = dict(extra or {})
+    if not out.get("OPENAI_API_KEY") and not os.environ.get("OPENAI_API_KEY"):
+        out["OPENAI_API_KEY"] = "unused"
+    return out
 
 
 def validate_shared(path: Path) -> None:
@@ -77,7 +90,13 @@ def run_paired(
         with stack_factory(dom, var) if stack_factory else nullcontext():
             if compose and ws is not None:
                 br.launch(br.compose_command(ws), rd, extra={**extra, **(target_env or {})})
-            code = br.run_blind(orch, rd, vcfg, stages=("execute", "report"), extra=extra)
+            code = br.run_blind(
+                orch,
+                rd,
+                vcfg,
+                stages=("execute", "report"),
+                extra=with_local_openai_key(extra),
+            )
         out["variants"][var] = {
             "run_dir": str(rd),
             "orch_exit": code,

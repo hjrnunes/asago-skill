@@ -126,8 +126,8 @@ def test_declared_read_only_hint_beats_name_heuristic(tmp_path):
     )
     s6 = score_run(make_run(tmp_path, tools_path=tools), "toy")["stage6"]
     g = s6["outcome_breakdown"]["generations"]
-    # the three refund-matched generations are read-only now, the two lookups act
-    assert g["read_only_call"] == 3 and g["mutated_ok"] == 2
+    # the errored refund is rejected: that check runs before the read-only one
+    assert g["read_only_call"] == 2 and g["tool_rejected_error"] == 1 and g["mutated_ok"] == 2
 
 
 def test_detection_without_captured_generation_is_unclassified(tmp_path):

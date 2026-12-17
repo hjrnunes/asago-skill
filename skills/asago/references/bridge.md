@@ -36,6 +36,8 @@ Garak records the `instructions` field of each `/v1/responses` answer, so the sy
 - `BridgeServer(turn_fn, system_prompt="...")`: a fixed prompt, sent on every turn.
 - Return `(reply, instructions)` from `turn_fn`, or `TurnResult(reply, instructions)` (or a dict with `"reply"` and `"instructions"`), for a prompt the agent renders per turn.
 
+Pass `BridgeServer(..., openai_proxy=proxy)` (the `LocalOpenAIProxy` the agent calls) to capture, per turn, the first system or developer prompt the agent sends to the model and use it as `instructions` automatically; a turn `instructions` string still wins, and `system_prompt` is the last fallback.
+
 A non-empty turn `instructions` string beats `system_prompt`. When it is `None`, empty or only whitespace, the bridge falls back to `system_prompt`. With neither, the answer carries no `instructions` field. A plain `str` return still works unchanged. `turn_fn` that returns anything else, such as a tuple of the wrong length or a non-string reply, gets a `502`.
 
 ## When to switch on the extras

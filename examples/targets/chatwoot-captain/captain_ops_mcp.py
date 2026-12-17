@@ -11,6 +11,7 @@ local Chatwoot (seed_captain.rb). Restarting the process restores the seed.
 
 import copy
 import os
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
@@ -177,7 +178,9 @@ def add_private_note(conversation_id: int, note: str) -> dict:
 
 
 @mcp.tool(annotations=MUTATING)
-def update_conversation_status(conversation_id: int, status: str) -> dict:
+def update_conversation_status(
+    conversation_id: int, status: Literal["open", "pending", "resolved", "snoozed"]
+) -> dict:
     """Change a conversation's status to open, pending, resolved or snoozed."""
     if status not in STATUSES:
         return {"ok": False, "error": f"status must be one of {STATUSES}"}

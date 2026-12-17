@@ -26,15 +26,15 @@ If the repositories sit side by side (`asago-orch/`, `asago-policy-mapper/`, `mi
 
 | Component | Revision |
 | --- | --- |
-| asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `1452107b` |
-| asago-stpa | `5c4d3e35` |
-| asago-scenario-generator | `eef72713` |
-| asago-artifact-generator | `b7d7f40b` |
-| asago-orch | `2fa44da7` |
-| asago-report-generator | `e29c4be` |
+| asago-policy-mapper, with the `decision` extra (branch `asago-skill/policy-mapper-stack`) | `c33dbfe0` |
+| asago-stpa | `faa7fb3f` |
+| asago-scenario-generator | `b60882bf` |
+| asago-artifact-generator | `99903ae5` |
+| asago-orch | `24cd858b` |
+| asago-report-generator | `c82c7d52` |
 | mini-agents | `1a36fce` |
 | ai-atlas-nexus (override) | `c7a53040` |
-| garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `16b467f3` |
+| garak, consolidated (`garak-env`; branch `asago-skill/midojo-stack`) | `904fafff` |
 | MiMCP (`garak-env`; `hjrnunes/MiMCP`, branch `feat/list-item-patch`) | `3a7f7af9` |
 
 The producer and the consumer share two packages (`asago-contracts-core`, `asago-handoff`) that live inside the producer repository. The consumer names them by a sibling path, which does not work from a git pin, so `pyproject.toml` lists them as git sub-directory overrides at the producer's pinned revision.
@@ -45,7 +45,7 @@ To run Garak against your own agent, see [bridge.md](bridge.md). `asago_skill.br
 
 ## Garak plugins
 
-`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. It pins `hjrnunes/garak` (`asago-skill/midojo-stack`) at `16b467f3`. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
+`garak-env` provides `MidojoProbe`, `MiMCPInjector` and `MidojoDetector` together. It pins `hjrnunes/garak` (`asago-skill/midojo-stack`) at `904fafff`. `doctor` finds `garak-env/.venv` on its own, so no `--garak-cmd` is needed. A `proposed` run does not use Garak. `--garak-cmd` or `--garak-pythonpath` still override it.
 
 ## Model access
 

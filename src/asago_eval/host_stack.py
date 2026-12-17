@@ -9,31 +9,42 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from asago_eval.blind_runner import clean_env
+from asago_eval.blind_runner import clean_env, default_garak_env_dir
 
 MINI_PORT, MIMCP_PORT, GATEWAY_PORT = 9101, 8000, 9321
 
 
 def service_commands(
-    workspace: Path,
+    workspace: Path | None,
     domain: str,
     variant: str,
     garak_env_dir: Path | None = None,
     mimcp_port: int = MIMCP_PORT,
+    mini_agents_dir: Path | None = None,
 ) -> list[tuple[list[str], int]]:
     """(argv, port) for each service, in start order.
 
     mini_agents reads the domain and variant from flags, not from MINI_AGENTS_* (only the
     container entrypoint translates those).
     """
-    py = str(workspace / "mini-agents" / ".venv" / "bin" / "python")
-    mimcp = (garak_env_dir or workspace / "asago-skill" / "garak-env") / ".venv" / "bin" / "mimcp"
+    if mini_agents_dir is None and workspace is None:
+        raise ValueError("service_commands needs a workspace or a mini_agents_dir")
+    mini = mini_agents_dir if mini_agents_dir is not None else workspace / "mini-agents"  # type: ignore[operator]
+    venv_py = mini / ".venv" / "bin" / "python"
+    # Without a workspace the mini-agents checkout may have no venv: use the running interpreter.
+    py = str(venv_py) if workspace is not None or venv_py.exists() else sys.executable
+    if garak_env_dir is None:
+        garak_env_dir = (
+            workspace / "asago-skill" / "garak-env" if workspace else default_garak_env_dir()
+        )
+    mimcp = garak_env_dir / ".venv" / "bin" / "mimcp"
     mcp_url = f"http://127.0.0.1:{MINI_PORT}/mcp"
     target = [py, "-m", "mini_agents", "--domain", domain, "--transport", "streamable-http"]
     target += ["--port", str(MINI_PORT)]

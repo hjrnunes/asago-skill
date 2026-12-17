@@ -144,6 +144,13 @@ def _bootstrap(bridge: BridgeServer) -> None:
 
 
 def main() -> None:
+    proxy = LocalOpenAIProxy(
+        upstream_base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        api_key_env="OPENAI_API_KEY",
+        host="0.0.0.0",
+        port=9623,
+        allow_container_bind=True,
+    )
     bridge = BridgeServer(
         turn,
         per_turn_initialize=True,
@@ -153,13 +160,7 @@ def main() -> None:
         responses_port=9621,
         mcp_port=9622,
         timeout=TURN_TIMEOUT,
-    )
-    proxy = LocalOpenAIProxy(
-        upstream_base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-        api_key_env="OPENAI_API_KEY",
-        host="0.0.0.0",
-        port=9623,
-        allow_container_bind=True,
+        openai_proxy=proxy,
     )
     with bridge, proxy:
         threading.Thread(target=_bootstrap, args=(bridge,), daemon=True).start()

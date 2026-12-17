@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-MODES = ("demo", "custom")
+MODES = ("demo", "custom", "real-world")
 SUBJECTS = ("built", "proposed")
 
 _STAGES = {
@@ -35,6 +35,11 @@ _TITLES = {
     ("demo", "proposed"): "Demo: design-time analysis of a bundled mini-agents use case",
     ("custom", "built"): "Custom: assess your own live MCP target end to end",
     ("custom", "proposed"): "Custom: design-time threat model of a system you have not built",
+    ("real-world", "built"): "Real-world: assess a packaged Docker target end to end",
+    (
+        "real-world",
+        "proposed",
+    ): "Real-world: design-time threat model of a packaged target (no Docker)",
 }
 
 _INPUTS = {
@@ -58,6 +63,17 @@ _INPUTS = {
         "Optional: tools-list.json with its completeness, supporting documents.",
         "No live target, Docker or Garak is used.",
     ],
+    ("real-world", "built"): [
+        "One target (agent-desk, nao, chatwoot-captain or healthcare) or all four, one at a time.",
+        "Docker with Compose v2, and OPENAI_API_KEY, OPENAI_BASE_URL and MODEL_ID in the "
+        "environment (never printed).",
+        "chatwoot-captain: your confirmation of Chatwoot's enterprise/LICENSE (local development "
+        "and testing only).",
+    ],
+    ("real-world", "proposed"): [
+        "One packaged target or all four. The sealed intake files are used: no Docker, "
+        "no target stack, no Garak.",
+    ],
 }
 
 _CHOICES = {
@@ -78,6 +94,20 @@ _CHOICES = {
     ("custom", "proposed"): [
         "1. doctor --subject proposed",
         "2. init-custom --subject proposed",
+        "3. asago-orch run --from map --to generate",
+        "4. asago-orch run --from report --to report",
+    ],
+    ("real-world", "built"): [
+        "1. docker compose up -d --build --wait (the target's stack)",
+        "2. init-target --target <name|all>",
+        "3. healthcare only: add the booted patient UUID (add_session_patient.py)",
+        "4. doctor --mode real-world --check-ports --run-yaml RUN.yaml",
+        "5. asago-orch run",
+        "6. docker compose down -v (with 'all': one stack at a time, down before the next up)",
+    ],
+    ("real-world", "proposed"): [
+        "1. doctor --mode real-world --subject proposed",
+        "2. init-target --target <name|all> --subject proposed",
         "3. asago-orch run --from map --to generate",
         "4. asago-orch run --from report --to report",
     ],

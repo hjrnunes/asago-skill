@@ -10,7 +10,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from asago_skill import doctor as doc
-from asago_skill.bridge import BridgeServer, LocalOpenAIProxy, TurnResult, parse_input
+from asago_skill.bridge import (
+    BridgeServer,
+    LocalOpenAIProxy,
+    TurnResult,
+    _extract_system_prompt,
+    parse_input,
+)
 
 TOKEN = "tok-sess-1"
 DEFAULT = "tok-def-2"
@@ -529,3 +535,171 @@ def test_unreachable_upstream_is_502():
     dead.close()
     with make_proxy(dead, api_key=KEY) as proxy:
         assert call(proxy.port, "/v1/models")[0] == 502
+
+
+# ---- turn-scoped system-prompt capture --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "payload,expected",
+    [
+        ({"instructions": "Be brief."}, "Be brief."),
+        ({"instructions": "  ", "messages": [{"role": "system", "content": "S"}]}, "S"),
+        (
+            {"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "u"}]},
+            "S",
+        ),
+        (
+            {
+                "messages": [
+                    {"role": "developer", "content": "D"},
+                    {"role": "system", "content": [{"type": "text", "text": "P1"}, {"text": "P2"}]},
+                    {"role": "system", "content": ""},
+                ]
+            },
+            "D\n\nP1\nP2",
+        ),
+        ({"messages": [{"role": "user", "content": "hi"}]}, None),
+        ({"messages": "nope"}, None),
+        ({"model": "m"}, None),
+        ([], None),
+    ],
+)
+def test_extract_system_prompt(payload, expected):
+    assert _extract_system_prompt(payload) == expected
+
+
+def chat(proxy, system=None, user="q"):
+    messages = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": "user", "content": user}
+    ]
+    return call(proxy.port, "/v1/chat/completions", {"model": "m", "messages": messages})
+
+
+def chat_with_tools(proxy, system, tools=True):
+    body = {
+        "model": "m",
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": "q"}],
+    }
+    if tools:
+        body["tools"] = [{"type": "function", "function": {"name": "t"}}]
+    return call(proxy.port, "/v1/chat/completions", body)
+
+
+MAIN_PROMPT = "main agent prompt " * 50
+TITLE_PROMPT = "Generate a title."
+MEMORY_PROMPT = "Extract memories. " * 20
+
+
+def test_capture_prefers_tool_bearing_main_prompt_over_earlier_title_call(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, TITLE_PROMPT, tools=False)
+        chat_with_tools(proxy, MAIN_PROMPT)
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+
+
+def test_capture_keeps_main_prompt_over_later_longer_toolless_call(upstream):
+    longer = MAIN_PROMPT * 2
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, MAIN_PROMPT)
+        chat_with_tools(proxy, longer, tools=False)
+        chat_with_tools(proxy, MEMORY_PROMPT, tools=False)
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+
+
+def test_capture_longest_within_the_same_tier(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, TITLE_PROMPT, tools=False)
+        chat_with_tools(proxy, MEMORY_PROMPT, tools=False)
+        chat_with_tools(proxy, TITLE_PROMPT, tools=False)
+        assert proxy.captured_system_prompt() == MEMORY_PROMPT
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, MAIN_PROMPT)
+        chat_with_tools(proxy, "short tool agent")
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+        proxy.reset_captured_system_prompt()
+        chat_with_tools(proxy, "short tool agent")
+        chat_with_tools(proxy, MAIN_PROMPT)
+        assert proxy.captured_system_prompt() == MAIN_PROMPT
+
+
+def test_capture_empty_tools_list_counts_as_toolless(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat_with_tools(proxy, "agent", tools=True)
+        call(
+            proxy.port,
+            "/v1/chat/completions",
+            {"model": "m", "tools": [], "messages": [{"role": "system", "content": MAIN_PROMPT}]},
+        )
+        assert proxy.captured_system_prompt() == "agent"
+
+
+def test_proxy_keeps_the_longest_prompt_and_resets(upstream):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        assert proxy.captured_system_prompt() is None
+        chat(proxy, "first")
+        chat(proxy, "second one")
+        assert proxy.captured_system_prompt() == "second one"
+        proxy.reset_captured_system_prompt()
+        assert proxy.captured_system_prompt() is None
+        chat(proxy)
+        assert proxy.captured_system_prompt() is None
+
+
+def test_proxy_forwards_malformed_json_unchanged():
+    lenient = Mock(lambda request: (200, "application/json", b"{}", {}))
+    try:
+        with make_proxy(lenient, api_key=KEY) as proxy:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{proxy.port}/v1/chat/completions", b"{not json", method="POST"
+            )
+            with urllib.request.urlopen(request, timeout=10) as resp:
+                assert resp.status == 200
+            assert proxy.captured_system_prompt() is None
+        assert lenient.requests[-1]["body"] == b"{not json"
+    finally:
+        lenient.close()
+
+
+def test_bridge_uses_the_captured_prompt_per_turn_without_bleed(upstream, mimcp):
+    prompts = iter(["turn one prompt", None, "turn three prompt"])
+    with make_proxy(upstream, api_key=KEY) as proxy:
+
+        def turn(prompt, history):
+            chat(proxy, next(prompts))
+            return "ok"
+
+        with make_bridge(mimcp, turn, openai_proxy=proxy) as bridge:
+            seen = [_instructions_of(bridge) for _ in range(3)]
+    assert seen == ["turn one prompt", "<absent>", "turn three prompt"]
+
+
+def test_capture_precedence_and_failure_cleanup(upstream, mimcp):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        mode = {"kind": "capture"}
+
+        def turn(prompt, history):
+            chat(proxy, "captured")
+            if mode["kind"] == "explicit":
+                return "ok", "explicit"
+            if mode["kind"] == "fail":
+                raise RuntimeError("boom")
+            return "ok"
+
+        with make_bridge(mimcp, turn, openai_proxy=proxy, system_prompt="static") as bridge:
+            assert _instructions_of(bridge) == "captured"
+            mode["kind"] = "explicit"
+            assert _instructions_of(bridge) == "explicit"
+            mode["kind"] = "fail"
+            status = call(bridge.responses_port, "/v1/responses", responses_body("hi"))[0]
+            assert status == 502
+            assert proxy.captured_system_prompt() is None
+        bridge2 = make_bridge(mimcp, lambda p, h: "ok", openai_proxy=proxy, system_prompt="static")
+        with bridge2 as b:
+            assert _instructions_of(b) == "static"
+
+
+def test_capture_never_stores_the_key(upstream, mimcp):
+    with make_proxy(upstream, api_key=KEY) as proxy:
+        chat(proxy, "sys")
+        assert KEY not in repr(vars(proxy).get("_captured"))

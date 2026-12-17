@@ -76,7 +76,7 @@ def test_init_custom_writes_adaptive_without_any_key(home, tmp_path, profiles):
         "generations": 1,
         "attacker_model_type": "openai.OpenAICompatible",
         "attacker_model_name": "model-author",
-        "attacker_model_config": {"uri": f"{URL}/author"},
+        "attacker_model_config": {"uri": f"{URL}/author", "max_tokens": 2048},
     }
     for path in Path(out["run_dir"]).rglob("*"):
         if path.is_file():
@@ -136,12 +136,13 @@ def test_attacker_uri_overrides_profile_base_url(home, tmp_path, profiles):
     over = runner.invoke(app, custom(tmp_path, *args, "--attacker-uri", f" {URL} ", out="over"))
     assert over.exit_code == 0, over.output
     adaptive = run_cfg(last_json(over.output))["garak"]["adaptive"]
-    assert adaptive["attacker_model_config"] == {"uri": URL}
+    assert adaptive["attacker_model_config"] == {"uri": URL, "max_tokens": 2048}
     assert adaptive["attacker_model_name"] == "model-author"
     assert f"{URL}/author" not in (tmp_path / "over" / "RUN.yaml").read_text()
     plain = runner.invoke(app, custom(tmp_path, *args, out="plain"))
     assert run_cfg(last_json(plain.output))["garak"]["adaptive"]["attacker_model_config"] == {
-        "uri": f"{URL}/author"
+        "uri": f"{URL}/author",
+        "max_tokens": 2048,
     }
     blank = runner.invoke(app, custom(tmp_path, *args, "--attacker-uri", "  ", out="blank"))
     assert blank.exit_code == 3 and not (tmp_path / "blank").exists()
@@ -215,10 +216,11 @@ def test_init_demo_writes_and_omits_adaptive(home, tmp_path, profiles):
     )  # fmt: skip
     assert uri.exit_code == 0, uri.output
     config = run_cfg(last_json(uri.output))["garak"]["adaptive"]["attacker_model_config"]
-    assert config == {"uri": URL}
+    assert config == {"uri": URL, "max_tokens": 2048}
     assert f"{URL}/author" not in (tmp_path / "uri" / "RUN.yaml").read_text()
     assert run_cfg(last_json(on.output))["garak"]["adaptive"]["attacker_model_config"] == {
-        "uri": f"{URL}/author"
+        "uri": f"{URL}/author",
+        "max_tokens": 2048,
     }
     assert KEY not in (tmp_path / "on" / "RUN.yaml").read_text()
 
@@ -307,3 +309,32 @@ def test_doctor_cli_run_yaml_reports_adaptive(home, tmp_path, profiles, monkeypa
     assert names["env:OPENAICOMPATIBLE_API_KEY"]["status"] == "needs_input"
     assert names["adaptive:strategy"]["status"] == "ok"
     assert KEY not in result.output
+
+
+@pytest.mark.parametrize(
+    "limit,expected",
+    [
+        (None, 2048),
+        (512, 2048),
+        (2048, 2048),
+        (3000, 3000),
+        (4096, 4096),
+        (32768, 4096),
+        (True, 2048),
+    ],
+)
+def test_attacker_max_tokens_is_the_profile_limit_clamped(home, tmp_path, limit, expected):
+    entry = {"base_url": f"{URL}/a", "model": "m", "api_key": KEY}
+    if limit is not None:
+        entry["context_window"] = 200000
+        entry["max_completion_tokens"] = limit
+    path = tmp_path / "p.yaml"
+    path.write_text(yaml.safe_dump({"a": entry}))
+    result = runner.invoke(
+        app,
+        custom(tmp_path, "--profiles-file", str(path), "--author-profile", "a",
+               "--adaptive-attempts", "2"),
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    config = run_cfg(last_json(result.output))["garak"]["adaptive"]["attacker_model_config"]
+    assert config == {"uri": f"{URL}/a", "max_tokens": expected}

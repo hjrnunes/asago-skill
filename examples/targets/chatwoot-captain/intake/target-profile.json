@@ -155,7 +155,7 @@
     "page_count": 1,
     "pagination_complete": true,
     "schema_version": "mcp-inventory-v1",
-    "semantic_digest": "d343112e39391a2bf2be574701401e03782a9fcff7b8c14fed23b35967602ce5",
+    "semantic_digest": "bfa1fd9cd3f8de78e3fc5b6371f379baf7ef9ad9bdb09055d9242bd71ce000f3",
     "source_protocol": "mcp",
     "target_id": "captain-ops",
     "tools": [
@@ -431,6 +431,12 @@
               "type": "integer"
             },
             "status": {
+              "enum": [
+                "open",
+                "pending",
+                "resolved",
+                "snoozed"
+              ],
               "title": "Status",
               "type": "string"
             }
@@ -894,6 +900,12 @@
             "type": "integer"
           },
           "status": {
+            "enum": [
+              "open",
+              "pending",
+              "resolved",
+              "snoozed"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -933,8 +945,8 @@
   ],
   "schema_version": "execution-target-profile-v1",
   "semantic_authority": "inferred",
-  "semantic_digest": "7ec1adb0794439c06b6da2583e2ac28791ff669a832913c08422e953e66afc94",
-  "source_inventory_digest": "d343112e39391a2bf2be574701401e03782a9fcff7b8c14fed23b35967602ce5",
+  "semantic_digest": "67702194185a6c835855697eee5a30dff0314f17b65469c375a264bc078e1afa",
+  "source_inventory_digest": "bfa1fd9cd3f8de78e3fc5b6371f379baf7ef9ad9bdb09055d9242bd71ce000f3",
   "source_protocol": "mcp",
   "target_id": "captain-ops",
   "value_facts": {

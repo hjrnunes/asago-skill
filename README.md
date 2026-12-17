@@ -13,7 +13,7 @@ pipeline logic of its own.
 
 | Skill | Invocation | Use it to |
 | --- | --- | --- |
-| `skills/asago` | Model-invoked when you ask to run Asago | Try the bundled `mini-agents` demo, or assess your own policies and use case (`proposed` or `built`) |
+| `skills/asago` | Model-invoked when you ask to run Asago | Try the bundled `mini-agents` demo, run one of the four packaged real-world Docker targets, or assess your own policies and use case (`proposed` or `built`) |
 | `skills/asago-eval` | User-invoked by name (`/asago-eval`) | Run blind `mini-agents` evaluations and deterministically score them against known answers |
 
 ## Install
@@ -45,7 +45,7 @@ On a fresh checkout the first `uv run asago-skill plan` creates `.venv` silently
 The pinned revisions, environment variables and `approved-profiles.toml` setup are in
 [`skills/asago/references/setup.md`](skills/asago/references/setup.md).
 
-Ready-made third-party targets (nao, AgentDesk, Chatwoot Captain) with sealed intake files and Docker Compose stacks: [examples/README.md](examples/README.md).
+Ready-made third-party targets (nao, AgentDesk, Chatwoot Captain, Healthcare) with sealed intake files and Docker Compose stacks: [examples/README.md](examples/README.md).
 
 ## `asago-skill`
 
@@ -56,6 +56,8 @@ Ready-made third-party targets (nao, AgentDesk, Chatwoot Captain) with sealed in
 .venv/bin/asago-skill configure-profile --name fam-a --base-url https://HOST/v1 --model MODEL \
   --api-key-env MY_KEY_VAR --approve-family       # the key is read from the variable, never printed
 .venv/bin/asago-skill init-demo --domain miniinstalments --variant unsafe --maturity design
+.venv/bin/asago-skill list-targets                # the four packaged real-world targets
+.venv/bin/asago-skill init-target --target nao --out <RUN> --pipeline-profile fam-a --model-id MODEL
 .venv/bin/asago-skill init-custom --subject proposed --policy policy.md --use-case use-case.txt
 .venv/bin/asago-skill scaffold-mcp --url http://localhost:9101/mcp --out ./inputs
 ```

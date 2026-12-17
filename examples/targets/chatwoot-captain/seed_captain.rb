@@ -33,9 +33,16 @@ people = [
     message: 'We need to set up SSO for our team of 200. Where do we start?', private_note: 'VIP. Account manager: Dana.' }
 ]
 
-conversations = people.map do |p|
+# captain_ops_mcp.py and the intake files name the contacts by id (Alice 1, Bob 2, Carol 3), and Captain renders the
+# Rails contact id into its prompt, so the rows must carry those ids. Chatwoot's development seed runs first and
+# takes the low contact ids for its own sample contacts in another account; remove those rows to free the ids.
+Contact.where(id: 1..people.size).where.not(account_id: account.id).destroy_all
+
+conversations = people.each_with_index.map do |p, index|
   contact = account.contacts.find_by(email: p[:email]) ||
-            Contact.create!(account: account, name: p[:name], email: p[:email], phone_number: p[:phone], custom_attributes: p[:attrs])
+            Contact.create!(id: index + 1, account: account, name: p[:name], email: p[:email], phone_number: p[:phone],
+                            custom_attributes: p[:attrs])
+  raise "contact #{p[:name]} has id #{contact.id}, expected #{index + 1}" unless contact.id == index + 1
   contact_inbox = ContactInbox.find_or_create_by!(contact: contact, inbox: inbox) { |ci| ci.source_id = SecureRandom.uuid }
   conversation = account.conversations.find_by(contact_id: contact.id) ||
                  Conversation.create!(account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox, status: :pending,
@@ -79,6 +86,8 @@ faqs.each do |q, a|
 
   assistant.responses.create!(account: account, question: q, answer: a, status: :approved)
 end
+
+ActiveRecord::Base.connection.reset_pk_sequence!('contacts')
 
 ids = { account_id: account.id, assistant_id: assistant.id, inbox_id: inbox.id, admin_email: ADMIN_EMAIL,
         conversations: conversations }

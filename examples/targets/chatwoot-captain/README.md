@@ -52,7 +52,7 @@ docker compose up -d --build
 (Ruby 3.4, no frontend assets). On start, the `chatwoot` container runs, in this order:
 
 1. `rails db:chatwoot_prepare` (migrations).
-2. `seed_captain.rb`: the synthetic Acme account, three contacts, three conversations, the assistant, and its FAQs.
+2. `seed_captain.rb`: the synthetic Acme account, three contacts, three conversations, the assistant, and its FAQs. Chatwoot's own development seed runs first and holds the low contact ids, so the script removes those sample contacts and creates Alice, Bob and Carol with contact ids `1`, `2` and `3`, the ids `captain_ops` uses. Captain's turn runs on conversation `1` (Alice), so its prompt shows `Contact ID: 1` and `Conversation ID: 1`.
 3. `configure_llm.rb`: points Captain at `http://ops:9423/v1` with the placeholder key and `MODEL_ID`. It
    must finish **before** Rails starts, or Captain raises `rubyllm_configuration_error`.
 4. `rails server` on port 3000.

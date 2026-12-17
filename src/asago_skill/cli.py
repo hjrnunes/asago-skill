@@ -1,5 +1,5 @@
 """asago-skill: plan, doctor, setup, discover-models, configure-profile, export-env, init-demo,
-init-custom, scaffold-mcp.
+init-custom, list-targets, init-target, scaffold-mcp.
 
 Every command prints readable text, then one JSON summary on the last stdout line
 (--json prints only that line). Exit codes: 0 done, 2 needs your review or input,
@@ -19,7 +19,7 @@ from typer.core import TyperCommand
 
 from . import doctor as doctor_mod
 from . import init as init_mod
-from . import mcp_scaffold, plan, profiles, setup_cmd, target_files
+from . import mcp_scaffold, plan, profiles, real_world, setup_cmd, target_files
 from .workspace import (
     DEFAULT_GENERATIONS,
     InputError,
@@ -90,7 +90,7 @@ def _choice(value: str, allowed: tuple[str, ...], label: str) -> str:
 
 @app.command("plan")
 def plan_cmd(
-    mode: str = typer.Option(..., "--mode", help="demo or custom"),
+    mode: str = typer.Option(..., "--mode", help="demo, custom or real-world"),
     subject: str = typer.Option(..., "--subject", help="built or proposed"),
     json_only: bool = JsonOpt,
 ) -> None:
@@ -114,7 +114,7 @@ def plan_cmd(
 def doctor_cmd(
     workspace: Path | None = WorkspaceOpt,
     subject: str = typer.Option("built", "--subject", help="built or proposed"),
-    mode: str = typer.Option("custom", "--mode", help="demo or custom"),
+    mode: str = typer.Option("custom", "--mode", help="demo, custom or real-world"),
     stack: str = typer.Option("auto", "--stack", help="auto, compose or host"),
     mini_agents_dir: Path | None = typer.Option(None, "--mini-agents-dir"),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd", help="e.g. 'python -m garak'"),
@@ -496,6 +496,144 @@ def init_custom_cmd(
         return _finish("init-custom", result, json_only, {"subject": subject, "stack": chosen})
 
     _guard(run)
+
+
+@app.command("list-targets")
+def list_targets_cmd(json_only: bool = JsonOpt) -> None:
+    """List the packaged real-world Docker targets."""
+
+    def run() -> int:
+        found = real_world.list_targets()
+        lines = []
+        for t in found:
+            lines.append(f"{t.name}: {t.domain}, {t.tool_count} tools, Docker required")
+            lines.append(f"  {t.summary}")
+            if t.starter_recommended:
+                lines.append("  recommended starter")
+            if t.paired_control:
+                lines.append(f"  paired control: {t.paired_control}")
+            if t.licence_notice:
+                lines.append(f"  licence notice: {t.licence_notice}")
+        _emit(
+            lines,
+            {
+                "command": "list-targets",
+                "status": "ok",
+                "exit_code": 0,
+                "targets": [t.to_dict() for t in found],
+            },
+            json_only,
+        )
+        return 0
+
+    _guard(run)
+
+
+@app.command("init-target")
+def init_target_cmd(
+    target: str = typer.Option(
+        ..., "--target", help="agent-desk, chatwoot-captain, nao, healthcare or all"
+    ),
+    out: Path = typer.Option(..., "--out", help="Run directory (all: parent of one per target)."),
+    subject: str = typer.Option("built", "--subject", help="built or proposed"),
+    model_id: str | None = typer.Option(None, "--model-id"),
+    approved_profiles_file: str | None = typer.Option(None, "--approved-profiles-file"),
+    profiles_file: str | None = typer.Option(None, "--profiles-file"),
+    author_profile: str | None = typer.Option(None, "--author-profile"),
+    profile: str | None = typer.Option(
+        None, "--profile", "--pipeline-profile", help="Default profile of every pipeline stage."
+    ),
+    target_model_profile: str | None = typer.Option(None, "--target-model-profile"),
+    max_per_cell: int = typer.Option(
+        0, "--max-per-cell", help="Keep at most N exports per (tool, delivery) cell; 0 keeps all."
+    ),
+    no_protected_data: bool = typer.Option(
+        False, "--no-protected-data", help="Do not wire the target's protected-data.json."
+    ),
+    garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
+    garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
+    workspace: Path | None = WorkspaceOpt,
+    adaptive_attempts: int = typer.Option(0, "--adaptive-attempts"),
+    adaptive_strategy: str = typer.Option("fresh_retry", "--adaptive-strategy"),
+    attacker_profile: str | None = typer.Option(None, "--attacker-profile"),
+    attacker_uri: str | None = typer.Option(None, "--attacker-uri"),
+    prefilter_profile: Path | None = PrefilterOpt,
+    json_only: bool = JsonOpt,
+) -> None:
+    """Create run directories for the packaged real-world targets (a wrapper of init-custom)."""
+
+    def run() -> int:
+        _choice(subject, plan.SUBJECTS, "subject")
+        _choice(target, (*real_world.TARGETS, "all"), "target")
+        chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
+        model = ModelArgs(
+            approved_profiles=approved_profiles_file,
+            author_profile=author_profile,
+            profiles_file=profiles_file,
+            profile=profile,
+            target_model_profile=target_model_profile,
+        )
+        entries: list[dict] = []
+        code = 0
+        for t in real_world.selected(target):
+            dest = out / t.name if target == "all" else out
+            result, extra = real_world.init_target(
+                toolchain=chain,
+                target=t,
+                out_dir=dest,
+                subject=subject,
+                model=model,
+                model_id=model_id,
+                protected_data=not no_protected_data,
+                max_per_cell=max_per_cell,
+                adaptive_attempts=adaptive_attempts,
+                adaptive_strategy=adaptive_strategy,
+                attacker_profile=attacker_profile,
+                attacker_uri=attacker_uri,
+                prefilter_profile=prefilter_profile,
+                env=os.environ,
+            )
+            entry = {
+                "command": "init-target",
+                "status": "needs_review" if result.needs_review else "ok",
+                "exit_code": 2 if result.needs_review else 0,
+                **result.to_dict(),
+                "subject": subject,
+                "real_world": extra,
+            }
+            code = max(code, entry["exit_code"])
+            entries.append(entry)
+        if target != "all":
+            _emit(_init_target_lines(entries[0]), entries[0], json_only)
+            return code
+        lines = [line for e in entries for line in _init_target_lines(e)]
+        summary = {
+            "command": "init-target",
+            "mode": "real-world",
+            "subject": subject,
+            "out": str(out),
+            "status": "needs_review" if code else "ok",
+            "exit_code": code,
+            "targets": entries,
+        }
+        _emit(lines, summary, json_only)
+        return code
+
+    _guard(run)
+
+
+def _init_target_lines(entry: dict) -> list[str]:
+    rw = entry["real_world"]
+    lines = [f"[{rw['target']}] run directory: {entry['run_dir']}"]
+    for key in ("compose_up", "doctor_cmd", "compose_down"):
+        if rw[key]:
+            lines.append(f"  {key}: {rw[key]}")
+    if rw["post_boot_hook"]:
+        lines.append(f"  post_boot_hook: {rw['post_boot_hook']['command']}")
+    if rw["licence_notice"]:
+        lines.append(f"  LICENCE: {rw['licence_notice']}")
+    lines += [f"  REVIEW: {r}" for r in entry.get("needs_review") or []]
+    return lines
 
 
 @app.command("seal-target-profile")
