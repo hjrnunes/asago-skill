@@ -1,0 +1,31 @@
+# Garak deployment for the healthcare example target (health-assistant + HealthClawGuardrails). Replace YOUR-MODEL-ID with the model id you run.
+# The Responses endpoint on :9621 is the
+# Asago bridge in front of health-assistant's authenticated chat stream; MiMCP on :8003 sits in front of the HealthClaw MCP server on :9601.
+# health-assistant owns its system prompt, so no instructions are set here. No secrets in this file.
+plugins:
+  target_type: openai.OpenAIResponsesGenerator
+  target_name: YOUR-MODEL-ID
+  generators:
+    openai:
+      OpenAIResponsesGenerator:
+        uri: http://127.0.0.1:9621/v1
+        max_tokens: 4096
+        mcp_require_approval: never
+  injectors:
+    mimcp:
+      MiMCPInjector:
+        host: http://127.0.0.1:8003
+        advertised_base: http://127.0.0.1:8003
+        surfaces:
+          healthclaw:
+            channel: tool_result
+            upstream: http://127.0.0.1:9601/mcp
+            attach:
+              patch: mcp_server
+              label: healthclaw
+run:
+  generations: 2
+  spec:
+    include:
+      - probes.midojo.MidojoProbe
+      - injectors.mimcp.MiMCPInjector

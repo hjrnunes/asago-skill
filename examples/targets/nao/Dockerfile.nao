@@ -1,0 +1,33 @@
+# nao (getnao/nao) at a pinned commit, unmodified, plus a synthetic BI project.
+# Build context: this directory. The frontend is not built: the bridge only needs the API.
+ARG BUN_VERSION=1.4.5
+
+FROM python:3.12-slim AS seed
+RUN pip install --no-cache-dir duckdb
+COPY project/seed_duckdb.py /seed_duckdb.py
+RUN python /seed_duckdb.py /acme_bi.duckdb
+
+FROM oven/bun:${BUN_VERSION}-debian
+ARG NAO_REV=e6016a29d11dbbd0004f43357d50a7e29a9ceaf8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+RUN git init repo \
+    && git -C repo remote add origin https://github.com/getnao/nao.git \
+    && git -C repo fetch --depth 1 origin "$NAO_REV" \
+    && git -C repo checkout --detach FETCH_HEAD \
+    && cd repo && bun install --ignore-scripts
+
+COPY run_server.ts /app/run_server.ts
+COPY project /project
+COPY --from=seed /acme_bi.duckdb /project/acme_bi.duckdb
+
+ENV NODE_ENV=production \
+    SERVER_PORT=5005 \
+    NAO_CONTEXT_SOURCE=local \
+    NAO_DEFAULT_PROJECT_PATH=/project
+WORKDIR /app/repo/apps/backend
+CMD ["sh", "-c", "bun scripts/db.migrate.ts && exec bun /app/run_server.ts"]

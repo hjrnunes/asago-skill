@@ -1,0 +1,47 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nao_ops (MCP)",
+    "version": "1.0.0",
+    "description": "OpenAPI specification for the \"nao_ops\" MCP server. Invoke an operation with the mcp_call tool: mcp_call({ server: \"nao_ops\", tool: \"<operationId>\", arguments: { ... } })."
+  },
+  "x-mcp": {
+    "server": "nao_ops",
+    "transport": "http",
+    "toolCount": 1
+  },
+  "paths": {
+    "/tools/get_dataset_notes": {
+      "post": {
+        "operationId": "get_dataset_notes",
+        "summary": "get_dataset_notes",
+        "description": "Get one dataset's notes and column names by dataset id.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dataset_id": {
+                    "title": "Dataset Id",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "dataset_id"
+                ],
+                "title": "get_dataset_notesArguments"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result"
+          }
+        }
+      }
+    }
+  }
+}

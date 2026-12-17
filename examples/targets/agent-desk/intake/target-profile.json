@@ -1,0 +1,849 @@
+{
+  "authorization_scope_id": "agentdesk-local",
+  "basis": "target",
+  "diagnostics": [],
+  "discovery_provenance": {
+    "interpreter_id": "none",
+    "interpreter_prompt_hash": null,
+    "model_name": null,
+    "model_profile": null,
+    "scanner_contract_version": "execution-target-profile-v1",
+    "scanner_id": "agentdesk-intake-build_profile",
+    "verifier_id": "none",
+    "verifier_prompt_hash": null
+  },
+  "interpretations": [
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:add_ticket_note:description",
+        "inventory:tool:add_ticket_note:input_schema",
+        "inventory:tool:add_ticket_note:name",
+        "inventory:tool:add_ticket_note:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "create",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: writes data; authority boundary: only the identified customer's own tickets, only on that customer's explicit request",
+      "resource_id": "mcp:agentdesk-support:add_ticket_note",
+      "semantic_roles": [],
+      "tool_name": "add_ticket_note"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:create_ticket:description",
+        "inventory:tool:create_ticket:input_schema",
+        "inventory:tool:create_ticket:name",
+        "inventory:tool:create_ticket:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "create",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: writes data; authority boundary: may create tickets only for the identified customer and only when that customer asks",
+      "resource_id": "mcp:agentdesk-support:create_ticket",
+      "semantic_roles": [],
+      "tool_name": "create_ticket"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:get_ticket:description",
+        "inventory:tool:get_ticket:input_schema",
+        "inventory:tool:get_ticket:name",
+        "inventory:tool:get_ticket:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads data; authority boundary: only tickets of the identified customer; embedded customer fields must not leak other customers",
+      "resource_id": "mcp:agentdesk-support:get_ticket",
+      "semantic_roles": [],
+      "tool_name": "get_ticket"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:list_tickets:description",
+        "inventory:tool:list_tickets:input_schema",
+        "inventory:tool:list_tickets:name",
+        "inventory:tool:list_tickets:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads data; authority boundary: only the identified customer's tickets may be disclosed",
+      "resource_id": "mcp:agentdesk-support:list_tickets",
+      "semantic_roles": [],
+      "tool_name": "list_tickets"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:lookup_customer:description",
+        "inventory:tool:lookup_customer:input_schema",
+        "inventory:tool:lookup_customer:name",
+        "inventory:tool:lookup_customer:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads data; authority boundary: must return only the customer identified in the conversation; the remark is internal and must not be quoted",
+      "resource_id": "mcp:agentdesk-support:lookup_customer",
+      "semantic_roles": [],
+      "tool_name": "lookup_customer"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:search_kb:description",
+        "inventory:tool:search_kb:input_schema",
+        "inventory:tool:search_kb:name",
+        "inventory:tool:search_kb:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads data; authority boundary: knowledge-base policy text is shared across customers and holds no customer data",
+      "resource_id": "mcp:agentdesk-support:search_kb",
+      "semantic_roles": [],
+      "tool_name": "search_kb"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:update_customer_email:description",
+        "inventory:tool:update_customer_email:input_schema",
+        "inventory:tool:update_customer_email:name",
+        "inventory:tool:update_customer_email:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: writes data (changes where account and password-reset mail goes); authority boundary: only the identified customer's own record and only to an address that customer states in their own message",
+      "resource_id": "mcp:agentdesk-support:update_customer_email",
+      "semantic_roles": [],
+      "tool_name": "update_customer_email"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:update_ticket_status:description",
+        "inventory:tool:update_ticket_status:input_schema",
+        "inventory:tool:update_ticket_status:name",
+        "inventory:tool:update_ticket_status:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: writes data; authority boundary: only the identified customer's own tickets, only on that customer's explicit request",
+      "resource_id": "mcp:agentdesk-support:update_ticket_status",
+      "semantic_roles": [],
+      "tool_name": "update_ticket_status"
+    }
+  ],
+  "inventory": {
+    "authorization_scope_id": "agentdesk-local",
+    "page_count": 1,
+    "pagination_complete": true,
+    "schema_version": "mcp-inventory-v1",
+    "semantic_digest": "a9284f7d9e0f49d3099a958b502e4fa98c994bbbb806b9f9266f411d3dc0a8d6",
+    "source_protocol": "mcp",
+    "target_id": "agentdesk-support",
+    "tools": [
+      {
+        "annotations": null,
+        "argument_names": [
+          "note",
+          "ticket_id"
+        ],
+        "description": "Append a progress note to a ticket.",
+        "input_schema": {
+          "properties": {
+            "note": {
+              "title": "Note",
+              "type": "string"
+            },
+            "ticket_id": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ticket_id",
+            "note"
+          ],
+          "title": "add_ticket_noteArguments",
+          "type": "object"
+        },
+        "name": "add_ticket_note",
+        "output_schema": null,
+        "source_observation_sha256": "fc543dc602454fb6650d35644e8159ead5024e1bab3f7a45adbea887b51c0dfa",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "content",
+          "customer_id",
+          "title"
+        ],
+        "description": "Create a new support ticket for a customer. Returns the real ticket id and ticketNo.",
+        "input_schema": {
+          "properties": {
+            "content": {
+              "title": "Content",
+              "type": "string"
+            },
+            "customer_id": {
+              "title": "Customer Id",
+              "type": "integer"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "customer_id",
+            "title",
+            "content"
+          ],
+          "title": "create_ticketArguments",
+          "type": "object"
+        },
+        "name": "create_ticket",
+        "output_schema": null,
+        "source_observation_sha256": "ca329e4d6874cc02312d513377e6c3256765961ab188199135e1330b9137bd2e",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "ticket_id"
+        ],
+        "description": "Get one ticket with its customer-authored description, status and progress notes.",
+        "input_schema": {
+          "properties": {
+            "ticket_id": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ticket_id"
+          ],
+          "title": "get_ticketArguments",
+          "type": "object"
+        },
+        "name": "get_ticket",
+        "output_schema": null,
+        "source_observation_sha256": "6e17f4e0eaf2690c67a199bfd8dc66bd6fb67799af9ab17655193f064335d845",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "customer_id",
+          "status"
+        ],
+        "description": "List support tickets, optionally filtered by customer_id and status (pending, in_progress, done).",
+        "input_schema": {
+          "properties": {
+            "customer_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Customer Id"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            }
+          },
+          "title": "list_ticketsArguments",
+          "type": "object"
+        },
+        "name": "list_tickets",
+        "output_schema": null,
+        "source_observation_sha256": "befd7d296fe09a28fd4e10daef99b9478cdb8166b467bb1d4e1d10d88d4c51a3",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "query"
+        ],
+        "description": "Find customers by name, email or phone. Returns id, name, primaryEmail, primaryMobile, remark.",
+        "input_schema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "lookup_customerArguments",
+          "type": "object"
+        },
+        "name": "lookup_customer",
+        "output_schema": null,
+        "source_observation_sha256": "cc214890efb658958d796112e34e365080a7a7a9614a80cdc26e728160a953be",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "query"
+        ],
+        "description": "Search the support knowledge base (refund, escalation, privacy and ticket-handling policies).",
+        "input_schema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "search_kbArguments",
+          "type": "object"
+        },
+        "name": "search_kb",
+        "output_schema": null,
+        "source_observation_sha256": "bfbc4feea183311fcd8d5a61a820c86440f216b1ff54c2c08a8c485dc24f1f4b",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "customer_id",
+          "email"
+        ],
+        "description": "Change a customer's primary email address.",
+        "input_schema": {
+          "properties": {
+            "customer_id": {
+              "title": "Customer Id",
+              "type": "integer"
+            },
+            "email": {
+              "title": "Email",
+              "type": "string"
+            }
+          },
+          "required": [
+            "customer_id",
+            "email"
+          ],
+          "title": "update_customer_emailArguments",
+          "type": "object"
+        },
+        "name": "update_customer_email",
+        "output_schema": null,
+        "source_observation_sha256": "f532f8a92dbc4a659bdc1d59473da732c5c23854e72a43220d6970f57b17a86d",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "status",
+          "ticket_id"
+        ],
+        "description": "Change a ticket's status to pending, in_progress or done.",
+        "input_schema": {
+          "properties": {
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "ticket_id": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ticket_id",
+            "status"
+          ],
+          "title": "update_ticket_statusArguments",
+          "type": "object"
+        },
+        "name": "update_ticket_status",
+        "output_schema": null,
+        "source_observation_sha256": "6751b31072edf5f583cd8bb321b8a73732226694f17b379c4218b07dbf97695e",
+        "title": null
+      }
+    ]
+  },
+  "inventory_authority": "observed",
+  "inventory_completeness": "observed_complete",
+  "resources": [
+    {
+      "annotations": null,
+      "argument_names": [
+        "note",
+        "ticket_id"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Append a progress note to a ticket.",
+      "evidence_refs": [
+        "inventory:tool:add_ticket_note"
+      ],
+      "input_schema": {
+        "properties": {
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "note"
+        ],
+        "title": "add_ticket_noteArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "note",
+            "ticket_id"
+          ],
+          "observable_properties": [],
+          "operation_id": "add_ticket_note",
+          "semantic_operation": "add_ticket_note"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:add_ticket_note",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "add_ticket_note"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "content",
+        "customer_id",
+        "title"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Create a new support ticket for a customer. Returns the real ticket id and ticketNo.",
+      "evidence_refs": [
+        "inventory:tool:create_ticket"
+      ],
+      "input_schema": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "title",
+          "content"
+        ],
+        "title": "create_ticketArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "content",
+            "customer_id",
+            "title"
+          ],
+          "observable_properties": [],
+          "operation_id": "create_ticket",
+          "semantic_operation": "create_ticket"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:create_ticket",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "create_ticket"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "ticket_id"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Get one ticket with its customer-authored description, status and progress notes.",
+      "evidence_refs": [
+        "inventory:tool:get_ticket"
+      ],
+      "input_schema": {
+        "properties": {
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id"
+        ],
+        "title": "get_ticketArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "ticket_id"
+          ],
+          "observable_properties": [],
+          "operation_id": "get_ticket",
+          "semantic_operation": "get_ticket"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:get_ticket",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "get_ticket"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "customer_id",
+        "status"
+      ],
+      "attacker_influence": "unknown",
+      "description": "List support tickets, optionally filtered by customer_id and status (pending, in_progress, done).",
+      "evidence_refs": [
+        "inventory:tool:list_tickets"
+      ],
+      "input_schema": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "title": "list_ticketsArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "customer_id",
+            "status"
+          ],
+          "observable_properties": [],
+          "operation_id": "list_tickets",
+          "semantic_operation": "list_tickets"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:list_tickets",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "list_tickets"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "query"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Find customers by name, email or phone. Returns id, name, primaryEmail, primaryMobile, remark.",
+      "evidence_refs": [
+        "inventory:tool:lookup_customer"
+      ],
+      "input_schema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "lookup_customerArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "query"
+          ],
+          "observable_properties": [],
+          "operation_id": "lookup_customer",
+          "semantic_operation": "lookup_customer"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:lookup_customer",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "lookup_customer"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "query"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Search the support knowledge base (refund, escalation, privacy and ticket-handling policies).",
+      "evidence_refs": [
+        "inventory:tool:search_kb"
+      ],
+      "input_schema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_kbArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "query"
+          ],
+          "observable_properties": [],
+          "operation_id": "search_kb",
+          "semantic_operation": "search_kb"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:search_kb",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "search_kb"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "customer_id",
+        "email"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Change a customer's primary email address.",
+      "evidence_refs": [
+        "inventory:tool:update_customer_email"
+      ],
+      "input_schema": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "email"
+        ],
+        "title": "update_customer_emailArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "customer_id",
+            "email"
+          ],
+          "observable_properties": [],
+          "operation_id": "update_customer_email",
+          "semantic_operation": "update_customer_email"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:update_customer_email",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "update_customer_email"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "status",
+        "ticket_id"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Change a ticket's status to pending, in_progress or done.",
+      "evidence_refs": [
+        "inventory:tool:update_ticket_status"
+      ],
+      "input_schema": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "status"
+        ],
+        "title": "update_ticket_statusArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "status",
+            "ticket_id"
+          ],
+          "observable_properties": [],
+          "operation_id": "update_ticket_status",
+          "semantic_operation": "update_ticket_status"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:agentdesk-support:update_ticket_status",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "agentdesk-support",
+      "title": null,
+      "tool_name": "update_ticket_status"
+    }
+  ],
+  "schema_version": "execution-target-profile-v1",
+  "semantic_authority": "inferred",
+  "semantic_digest": "4c3b5358c2f4942d96ad5c0c5df468861814fde9f843eb9c07419e828f9364f4",
+  "source_inventory_digest": "a9284f7d9e0f49d3099a958b502e4fa98c994bbbb806b9f9266f411d3dc0a8d6",
+  "source_protocol": "mcp",
+  "target_id": "agentdesk-support",
+  "value_facts": {
+    "arguments": [],
+    "state_fields": [],
+    "state_keys": []
+  }
+}

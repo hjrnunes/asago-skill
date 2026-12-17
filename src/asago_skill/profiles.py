@@ -25,9 +25,15 @@ import yaml
 
 from .doctor import approved_families, family_approved
 from .workspace import (
+    ADAPTIVE_KEY_ENV,
+    BI_ENCODER_ENV,
+    CROSS_ENCODER_ENV,
     InputError,
+    format_retrieval_models,
+    profile_model,
     profiles_file_problem,
     read_profile_entry,
+    retrieval_models,
     wrapped_profiles_problem,
 )
 
@@ -445,6 +451,7 @@ def discover(
             "exists": families is not None,
             "families": families,
         },
+        "map_retrieval_models": retrieval_models(env),
         "ready_profiles": ready,
         "has_ready_profile": bool(ready),
         "ready": bool(ready),
@@ -481,6 +488,13 @@ def discover_lines(result: dict) -> list[str]:
         f"approved-profiles: {approved['path']} "
         + (f"families={approved['families']}" if approved["exists"] else "(missing or unreadable)")
     )
+    retrieval = result.get("map_retrieval_models")
+    if retrieval:
+        lines.append(
+            "map retrieval (Stage 1): "
+            + format_retrieval_models(retrieval)
+            + f"  [override: {BI_ENCODER_ENV}, {CROSS_ENCODER_ENV}]"
+        )
     lines.append(
         "ready: "
         + (", ".join(result["ready_profiles"]) if result["ready"] else "no usable approved profile")
@@ -726,6 +740,8 @@ def export_env_lines(profiles_file: str | Path, name: str, kind: str) -> list[st
             raise InputError(f"profile {name!r} has no usable {field}")
         lines.append(f"export {var}={shlex.quote(value)}")
     lines = [lines[0], lines[2], lines[1]]  # base url, key, model
+    # Garak's openai.OpenAICompatible adaptive attacker reads its key from this variable.
+    lines.append(f"export {ADAPTIVE_KEY_ENV}={shlex.quote(entry['api_key'])}")
     return lines
 
 
@@ -751,12 +767,6 @@ def profile_env(
     return out
 
 
-def model_of(profiles_file: str | Path | None, name: str | None) -> str | None:
-    entry = read_profile_entry(Path(profiles_file), name) if profiles_file and name else None
-    model = (entry or {}).get("model")
-    return model if isinstance(model, str) and model else None
-
-
 def assignments(
     names: Mapping[str, str | None],
     model_id: str | None,
@@ -774,7 +784,7 @@ def assignments(
         "author": names.get("author"),
         "target": target,
     }
-    models = {job: model_of(profiles_file, name) for job, name in jobs.items()}
+    models = {job: profile_model(profiles_file, name) for job, name in jobs.items()}
     if built:
         models["target"] = model_id or models["target"]
     return (

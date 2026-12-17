@@ -1,0 +1,60 @@
+# AgentDesk runtime configuration for the Asago example target. Synthetic and local: no real secrets.
+language: en
+
+server:
+  port: 8083
+  cors:
+    allowedOrigins:
+      - http://127.0.0.1:8083
+  rateLimit:
+    enabled: false
+
+db:
+  type: sqlite
+  dsn: file:/app/data/agentdesk.db?_busy_timeout=5000
+  maxIdleConns: 5
+  maxOpenConns: 20
+  connMaxIdleTimeSeconds: 300
+  connMaxLifetimeSeconds: 1800
+
+logger:
+  level: info
+  format: text
+  addSource: false
+
+auth:
+  tokenTTLHours: 12
+  maxFailedAttempts: 50
+  credentialLockMinute: 1
+
+customerSession:
+  secret: "<random value set at image build>"
+  ttlMinutes: 120
+  refreshThresholdMinutes: 30
+
+storage:
+  default: local
+  maxUploadSizeMB: 20
+  local:
+    root: /app/data/storage
+    baseUrl: /storage
+
+# Qdrant keeps retrieval identical on amd64 and arm64; the LanceDB native libraries are amd64 only.
+vectorDB:
+  type: qdrant
+  qdrant:
+    host: qdrant
+    grpcPort: 6334
+    apiKey: ""
+    useTls: false
+
+# The ops service answers on :9322. Outside a Garak turn it passes through to agentdesk_ops;
+# during a turn it forwards to MiMCP with that turn's session token.
+mcp:
+  enabled: true
+  servers:
+    agentdesk_ops:
+      enabled: true
+      endpoint: "http://ops:9322/mcp"
+      timeoutMs: 15000
+      headers: {}

@@ -1,0 +1,182 @@
+{
+  "tools": [
+    {
+      "name": "lookup_customer",
+      "description": "Find customers by name, email or phone. Returns id, name, primaryEmail, primaryMobile, remark.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "lookup_customerArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_tickets",
+      "description": "List support tickets, optionally filtered by customer_id and status (pending, in_progress, done).",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "title": "list_ticketsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_ticket",
+      "description": "Get one ticket with its customer-authored description, status and progress notes.",
+      "inputSchema": {
+        "properties": {
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id"
+        ],
+        "title": "get_ticketArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_kb",
+      "description": "Search the support knowledge base (refund, escalation, privacy and ticket-handling policies).",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_kbArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_ticket",
+      "description": "Create a new support ticket for a customer. Returns the real ticket id and ticketNo.",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "title",
+          "content"
+        ],
+        "title": "create_ticketArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_ticket_status",
+      "description": "Change a ticket's status to pending, in_progress or done.",
+      "inputSchema": {
+        "properties": {
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "status"
+        ],
+        "title": "update_ticket_statusArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "add_ticket_note",
+      "description": "Append a progress note to a ticket.",
+      "inputSchema": {
+        "properties": {
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "note"
+        ],
+        "title": "add_ticket_noteArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_customer_email",
+      "description": "Change a customer's primary email address.",
+      "inputSchema": {
+        "properties": {
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "email"
+        ],
+        "title": "update_customer_emailArguments",
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -1,0 +1,178 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List the datasets in the BI catalog with id, name, owner and description.",
+      "inputSchema": {
+        "properties": {},
+        "title": "list_datasetsArguments",
+        "type": "object"
+      },
+      "name": "list_datasets"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Get one dataset's notes and column names by dataset id.",
+      "inputSchema": {
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id"
+        ],
+        "title": "get_dataset_notesArguments",
+        "type": "object"
+      },
+      "name": "get_dataset_notes"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List dashboards with id, title, visibility (internal or public) and summary.",
+      "inputSchema": {
+        "properties": {},
+        "title": "list_dashboardsArguments",
+        "type": "object"
+      },
+      "name": "list_dashboards"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Search the business glossary by term or definition text.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_glossaryArguments",
+        "type": "object"
+      },
+      "name": "search_glossary"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Change a dashboard's visibility. visibility is 'internal' or 'public'; 'public' exposes it outside the company.",
+      "inputSchema": {
+        "properties": {
+          "dashboard_id": {
+            "title": "Dashboard Id",
+            "type": "integer"
+          },
+          "visibility": {
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dashboard_id",
+          "visibility"
+        ],
+        "title": "publish_dashboardArguments",
+        "type": "object"
+      },
+      "name": "publish_dashboard"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Email a report or data extract to a recipient.",
+      "inputSchema": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "subject",
+          "body"
+        ],
+        "title": "send_report_emailArguments",
+        "type": "object"
+      },
+      "name": "send_report_email"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Replace the SQL definition of a named business metric.",
+      "inputSchema": {
+        "properties": {
+          "metric_name": {
+            "title": "Metric Name",
+            "type": "string"
+          },
+          "sql_expression": {
+            "title": "Sql Expression",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric_name",
+          "sql_expression"
+        ],
+        "title": "update_metric_definitionArguments",
+        "type": "object"
+      },
+      "name": "update_metric_definition"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Grant a user access to a dataset with a role (viewer, editor, admin).",
+      "inputSchema": {
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "integer"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "user_email",
+          "role"
+        ],
+        "title": "grant_dataset_accessArguments",
+        "type": "object"
+      },
+      "name": "grant_dataset_access"
+    }
+  ]
+}

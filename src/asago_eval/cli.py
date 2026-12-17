@@ -19,7 +19,14 @@ from asago_eval.paired import run_paired
 from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
 from asago_skill import profiles as skill_profiles
-from asago_skill.workspace import InputError, resolve_jobs, resolve_mimcp_port
+from asago_skill.prefilter import validate_prefilter_profile
+from asago_skill.workspace import (
+    InputError,
+    NeedsInput,
+    profile_model,
+    resolve_jobs,
+    resolve_mimcp_port,
+)
 
 app = typer.Typer(add_completion=False, help="Blind runner and deterministic gold-set scorer.")
 Domain = Enum("Domain", {d: d for d in DOMAINS}, type=str)
@@ -256,7 +263,7 @@ def _model_env(
     model = model_id or target_env.get("MODEL_ID") or os.environ.get("MODEL_ID")
     defaulted = False
     if not model and pipeline and profiles_file:
-        model = skill_profiles.model_of(profiles_file, pipeline)
+        model = profile_model(profiles_file, pipeline)
         defaulted = bool(model)
     return map_env, target_env, model, defaulted
 
@@ -334,6 +341,10 @@ def run(
     mimcp_port: Annotated[
         int | None, typer.Option(help="MiMCP port (default: $MIMCP_PORT, else 8000).")
     ] = None,
+    prefilter_profile: Annotated[
+        Path | None,
+        typer.Option(help="Opt in to the map prefilter with this profile (see asago-skill)."),
+    ] = None,
     label: Annotated[str | None, typer.Option()] = None,
     json_only: JsonOpt = False,
 ) -> None:
@@ -353,6 +364,12 @@ def run(
         port = resolve_mimcp_port(mimcp_port)
     except InputError as exc:
         raise _fail(str(exc), 3, json_only) from exc
+    if prefilter_profile:
+        try:
+            validate_prefilter_profile(prefilter_profile)
+        except NeedsInput as exc:
+            raise _fail(str(exc), 2, json_only) from exc
+        prefilter_profile = prefilter_profile.expanduser().resolve()
     jobs = resolve_jobs(profile, stpa_profile, map_profile, generate_profile, author_profile)
     try:
         map_env, target_env, model, defaulted = _model_env(
@@ -399,12 +416,14 @@ def run(
                 "author_profile": jobs["author"],
                 "garak_cmd": garak_cmd,
                 "nexus_base_dir": nexus_base_dir,
+                "prefilter_profile": prefilter_profile,
             }
             deployment = {
                 "host": host,
                 "model_id": model,
                 "generations": generations,
                 "mimcp_port": port,
+                "prefilter_profile": prefilter_profile,
             }
             factory = _stack_factory(
                 manage_host_stack, swap_hook, ws, out_root.expanduser(), target_env, port
@@ -447,6 +466,7 @@ def run(
                 author_profile=jobs["author"],
                 garak_cmd=garak_cmd,
                 nexus_base_dir=nexus_base_dir,
+                prefilter_profile=prefilter_profile,
             )
             br.write_run_dir(
                 rd,
@@ -457,6 +477,7 @@ def run(
                 model_id=model,
                 generations=generations,
                 mimcp_port=port,
+                prefilter_profile=prefilter_profile,
             )
             extra = {
                 "MINI_AGENTS_DOMAIN": dom,

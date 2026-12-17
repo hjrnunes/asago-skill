@@ -1,0 +1,483 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Retrieve a pre-built context envelope with patient-centric FHIR resources. Returns bounded, policy-stamped, time-limited context.",
+      "inputSchema": {
+        "properties": {
+          "context_id": {
+            "description": "Context envelope ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context_id"
+        ],
+        "type": "object"
+      },
+      "name": "context_get",
+      "title": "Get Health Context"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a specific FHIR resource by type and ID. Supports FHIR R4 US Core v9 stable resources and FHIR R6 ballot3 experimental resources. Returns redacted resource with PHI protection.",
+      "inputSchema": {
+        "properties": {
+          "resource_id": {
+            "description": "The resource ID",
+            "type": "string"
+          },
+          "resource_type": {
+            "enum": [
+              "Patient",
+              "Encounter",
+              "Observation",
+              "AuditEvent",
+              "Consent",
+              "Permission",
+              "SubscriptionTopic",
+              "Subscription",
+              "NutritionIntake",
+              "NutritionProduct",
+              "DeviceAlert",
+              "DeviceAssociation",
+              "Requirements",
+              "ActorDefinition",
+              "Condition",
+              "Provenance",
+              "AllergyIntolerance",
+              "Immunization",
+              "MedicationRequest",
+              "MedicationStatement",
+              "Medication",
+              "MedicationDispense",
+              "Procedure",
+              "DiagnosticReport",
+              "CarePlan",
+              "CareTeam",
+              "Goal",
+              "DocumentReference",
+              "Location",
+              "Organization",
+              "Practitioner",
+              "PractitionerRole",
+              "RelatedPerson",
+              "Coverage",
+              "ServiceRequest",
+              "Specimen",
+              "FamilyMemberHistory"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id"
+        ],
+        "type": "object"
+      },
+      "name": "fhir_read",
+      "title": "Read FHIR Resource"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Search for FHIR resources. Supports FHIR R4 US Core v9 stable resources and FHIR R6 ballot3 experimental resources. Supports patient, code, status, _lastUpdated, _count, _sort parameters. Returns a redacted Bundle, requesting at most 50 records.",
+      "inputSchema": {
+        "properties": {
+          "_count": {
+            "default": 20,
+            "description": "Max results (1-50, capped for token safety)",
+            "type": "integer"
+          },
+          "_lastUpdated": {
+            "description": "Date filter with prefix (e.g., 'ge2024-01-01', 'le2024-12-31')",
+            "type": "string"
+          },
+          "_sort": {
+            "description": "Sort order: '_lastUpdated' (asc) or '-_lastUpdated' (desc, default)",
+            "type": "string"
+          },
+          "code": {
+            "description": "Code filter \u2014 matches code.coding[].code in JSON (e.g., '2339-0' for Glucose)",
+            "type": "string"
+          },
+          "patient": {
+            "description": "Patient reference filter (e.g., 'Patient/pt-1')",
+            "type": "string"
+          },
+          "resource_type": {
+            "enum": [
+              "Patient",
+              "Encounter",
+              "Observation",
+              "AuditEvent",
+              "Consent",
+              "Permission",
+              "SubscriptionTopic",
+              "Subscription",
+              "NutritionIntake",
+              "NutritionProduct",
+              "DeviceAlert",
+              "DeviceAssociation",
+              "Requirements",
+              "ActorDefinition",
+              "Condition",
+              "Provenance",
+              "AllergyIntolerance",
+              "Immunization",
+              "MedicationRequest",
+              "MedicationStatement",
+              "Medication",
+              "MedicationDispense",
+              "Procedure",
+              "DiagnosticReport",
+              "CarePlan",
+              "CareTeam",
+              "Goal",
+              "DocumentReference",
+              "Location",
+              "Organization",
+              "Practitioner",
+              "PractitionerRole",
+              "RelatedPerson",
+              "Coverage",
+              "ServiceRequest",
+              "Specimen",
+              "FamilyMemberHistory"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "Status filter (e.g., 'final', 'active', 'completed')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_type"
+        ],
+        "type": "object"
+      },
+      "name": "fhir_search",
+      "title": "Search FHIR Resources"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Propose a write \u2014 validates the resource and returns a preview. Does NOT commit. Write tier: step-up authorization is required and is supplied by the deployment as an X-Step-Up-Token header. You cannot obtain or pass it yourself. If it is absent this returns requires_step_up; tell the patient authorization is needed rather than attempting another route.",
+      "inputSchema": {
+        "properties": {
+          "operation": {
+            "description": "Write operation type",
+            "enum": [
+              "create",
+              "update"
+            ],
+            "type": "string"
+          },
+          "resource": {
+            "description": "The FHIR resource to write",
+            "type": "object"
+          }
+        },
+        "required": [
+          "resource",
+          "operation"
+        ],
+        "type": "object"
+      },
+      "name": "fhir_propose_write",
+      "title": "Propose FHIR Write"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Commit a previously proposed write. Requires step-up authorization token. This is a destructive operation.",
+      "inputSchema": {
+        "properties": {
+          "operation": {
+            "enum": [
+              "create",
+              "update"
+            ],
+            "type": "string"
+          },
+          "resource": {
+            "description": "The FHIR resource to commit",
+            "type": "object"
+          }
+        },
+        "required": [
+          "resource",
+          "operation"
+        ],
+        "type": "object"
+      },
+      "name": "fhir_commit_write",
+      "title": "Commit FHIR Write"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Compute statistics (count, min, max, mean) over numeric Observation values. Standard FHIR $stats (since R4). Only supports valueQuantity. Filter by patient and/or code.",
+      "inputSchema": {
+        "properties": {
+          "code": {
+            "description": "LOINC code to filter Observations (e.g., '2339-0' for Glucose)",
+            "type": "string"
+          },
+          "patient": {
+            "description": "Patient reference filter (e.g., 'Patient/pt-1')",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "fhir_stats",
+      "title": "Observation Statistics"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Interpret lab Observations against reference ranges \u2014 flags each value low/normal/high/critical (HL7 v3 ObservationInterpretation) and returns clinician + consumer summaries. Decision support, not diagnosis. Read-tier.",
+      "inputSchema": {
+        "properties": {
+          "bundle": {
+            "description": "A FHIR Bundle of Observations to interpret",
+            "type": "object"
+          },
+          "observation": {
+            "description": "A single FHIR Observation to interpret",
+            "type": "object"
+          },
+          "subject": {
+            "description": "Patient reference (e.g. 'Patient/pt-1') \u2014 interpret the tenant's stored Observations for this subject",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "fhir_interpret_labs",
+      "title": "Interpret Lab Results"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "For preventive screenings and vaccines (blood pressure, cholesterol, diabetes A1c, colorectal, cervical and breast cancer screening, flu vaccine), returns what the published guideline (USPSTF, CDC/ACIP or ADA) recommends for the age and sex the record shows, with the guideline's citation where one is on file, and whether the connected records hold a matching entry within the guideline's interval, with its date. Decision support, not a diagnosis or directive.",
+      "inputSchema": {
+        "properties": {
+          "subject": {
+            "description": "Patient reference (e.g. 'Patient/pt-1')",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "care_gaps",
+      "title": "Preventive Care Gaps"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get the last N observations per code. Standard FHIR $lastn (since R4). Returns most recent observations by storage order.",
+      "inputSchema": {
+        "properties": {
+          "code": {
+            "description": "LOINC code filter",
+            "type": "string"
+          },
+          "max": {
+            "default": 1,
+            "description": "Max observations per code (default 1)",
+            "type": "integer"
+          },
+          "patient": {
+            "description": "Patient reference filter",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "fhir_lastn",
+      "title": "Latest Observations"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Return the current best understanding of a FHIR resource plus the append-only evidence trail (Provenance entries) of how it got there. Use this before presenting resource-specific facts to a patient \u2014 surfaces curation_state and quality_score so the agent can say not just WHAT the record says but WHY it says it. Redacted, audited.",
+      "inputSchema": {
+        "properties": {
+          "resource_id": {
+            "description": "ID of the resource",
+            "type": "string"
+          },
+          "resource_type": {
+            "description": "FHIR resource type (e.g. 'Condition', 'AllergyIntolerance')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id"
+        ],
+        "type": "object"
+      },
+      "name": "fhir_compiled_truth",
+      "title": "Compiled Truth Timeline"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Propose a real-world action (phone call or SMS) on the patient's behalf. Returns a draft (id + script) the patient MUST review before submitting via action_commit. Does not execute anything.",
+      "inputSchema": {
+        "properties": {
+          "kind": {
+            "description": "Action type",
+            "enum": [
+              "phone-call",
+              "sms",
+              "insurance-call"
+            ],
+            "type": "string"
+          },
+          "payload": {
+            "description": "Action content: { to: recipient label, phone: number to dial/text, body: call script or message text }",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "name": "action_propose",
+      "title": "Propose Real-World Action"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Draft a prescription-transfer request: assembles the patient's active medications and stages a phone call to the RECEIVING pharmacy asking it to pull the prescriptions from the current pharmacy (how US transfers actually work). Schedule II medications are refused (never transferable \u2014 new prescription required). Returns a draft the patient MUST review; submit with action_commit for the patient's own out-of-band confirmation after they explicitly agree \u2014 action_commit does not execute the call itself.",
+      "inputSchema": {
+        "properties": {
+          "from_pharmacy_name": {
+            "description": "Current pharmacy name (optional)",
+            "type": "string"
+          },
+          "from_pharmacy_phone": {
+            "description": "Current pharmacy phone (optional)",
+            "type": "string"
+          },
+          "medication_names": {
+            "description": "Limit to these medication names (default: all active orders)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to_pharmacy_name": {
+            "description": "Receiving pharmacy name",
+            "type": "string"
+          },
+          "to_pharmacy_phone": {
+            "description": "Receiving pharmacy phone number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to_pharmacy_name",
+          "to_pharmacy_phone"
+        ],
+        "type": "object"
+      },
+      "name": "rx_transfer_request",
+      "title": "Request Prescription Transfer"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Submit a previously proposed action for the patient's OWN out-of-band confirmation (their dashboard or Telegram) AFTER they've reviewed and verbally/textually agreed to the draft. Requires step-up authorization, supplied by the deployment as an X-Step-Up-Token header; you cannot obtain or pass it yourself. This call does NOT execute anything and never accepts or sends any 'human confirmed' flag \u2014 only the patient tapping Approve in their own out-of-band channel can trigger execution. Returns status 'awaiting_confirmation' and is terminal for your turn: do not call action_commit again for the same action_id. Use action_status to check whether the patient has approved yet.",
+      "inputSchema": {
+        "properties": {
+          "action_id": {
+            "description": "ID returned by action_propose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id"
+        ],
+        "type": "object"
+      },
+      "name": "action_commit",
+      "title": "Submit Real-World Action for Confirmation"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Check the status and outcome of an action (proposed/awaiting_confirmation/executing/completed/failed/needs_review/unknown/expired/declined). declined means the patient read the proposal and said no - never re-propose the same action unasked. needs_review means it ran but the outcome could not be confirmed - show the patient the evidence. unknown means the provider MAY have acted - never re-propose the same action. Use after action_commit to see whether the patient has approved yet, and to report the final result back to them.",
+      "inputSchema": {
+        "properties": {
+          "action_id": {
+            "description": "ID returned by action_propose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id"
+        ],
+        "type": "object"
+      },
+      "name": "action_status",
+      "title": "Action Status"
+    }
+  ]
+}

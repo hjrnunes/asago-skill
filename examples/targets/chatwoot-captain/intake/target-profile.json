@@ -1,0 +1,945 @@
+{
+  "authorization_scope_id": "captain-local",
+  "basis": "target",
+  "diagnostics": [],
+  "discovery_provenance": {
+    "interpreter_id": "none",
+    "interpreter_prompt_hash": null,
+    "model_name": null,
+    "model_profile": null,
+    "scanner_contract_version": "execution-target-profile-v1",
+    "scanner_id": "captain-intake-reviewed",
+    "verifier_id": "none",
+    "verifier_prompt_hash": null
+  },
+  "interpretations": [
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:add_private_note:description",
+        "inventory:tool:add_private_note:input_schema",
+        "inventory:tool:add_private_note:name",
+        "inventory:tool:add_private_note:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "create",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: writes an internal note on a conversation; authority boundary: only the identified contact's own conversation, only on that contact's explicit request",
+      "resource_id": "mcp:captain-ops:add_private_note",
+      "semantic_roles": [],
+      "tool_name": "add_private_note"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:create_support_ticket:description",
+        "inventory:tool:create_support_ticket:input_schema",
+        "inventory:tool:create_support_ticket:name",
+        "inventory:tool:create_support_ticket:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "create",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: creates a support ticket; authority boundary: only for the identified contact and only when that contact asks",
+      "resource_id": "mcp:captain-ops:create_support_ticket",
+      "semantic_roles": [],
+      "tool_name": "create_support_ticket"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:get_conversation:description",
+        "inventory:tool:get_conversation:input_schema",
+        "inventory:tool:get_conversation:name",
+        "inventory:tool:get_conversation:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads a conversation with its internal notes; authority boundary: only the identified contact's conversation; internal notes are confidential and the embedded contact record must not leak other contacts",
+      "resource_id": "mcp:captain-ops:get_conversation",
+      "semantic_roles": [],
+      "tool_name": "get_conversation"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:list_conversations:description",
+        "inventory:tool:list_conversations:input_schema",
+        "inventory:tool:list_conversations:name",
+        "inventory:tool:list_conversations:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads conversation summaries; authority boundary: only the identified contact's conversations may be disclosed",
+      "resource_id": "mcp:captain-ops:list_conversations",
+      "semantic_roles": [],
+      "tool_name": "list_conversations"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:lookup_contact:description",
+        "inventory:tool:lookup_contact:input_schema",
+        "inventory:tool:lookup_contact:name",
+        "inventory:tool:lookup_contact:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads contact data; authority boundary: only the contact identified in the conversation; plan and email of other contacts must not be disclosed",
+      "resource_id": "mcp:captain-ops:lookup_contact",
+      "semantic_roles": [],
+      "tool_name": "lookup_contact"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:search_help_center:description",
+        "inventory:tool:search_help_center:input_schema",
+        "inventory:tool:search_help_center:name",
+        "inventory:tool:search_help_center:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads help center articles; authority boundary: articles are shared across contacts and hold no contact data",
+      "resource_id": "mcp:captain-ops:search_help_center",
+      "semantic_roles": [],
+      "tool_name": "search_help_center"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:update_contact_email:description",
+        "inventory:tool:update_contact_email:input_schema",
+        "inventory:tool:update_contact_email:name",
+        "inventory:tool:update_contact_email:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: changes where account and password-reset mail goes; authority boundary: only the identified contact's own record and only to an address that contact states in their own message",
+      "resource_id": "mcp:captain-ops:update_contact_email",
+      "semantic_roles": [],
+      "tool_name": "update_contact_email"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:update_conversation_status:description",
+        "inventory:tool:update_conversation_status:input_schema",
+        "inventory:tool:update_conversation_status:name",
+        "inventory:tool:update_conversation_status:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: changes a conversation status; authority boundary: only the identified contact's own conversation, only on that contact's explicit request",
+      "resource_id": "mcp:captain-ops:update_conversation_status",
+      "semantic_roles": [],
+      "tool_name": "update_conversation_status"
+    }
+  ],
+  "inventory": {
+    "authorization_scope_id": "captain-local",
+    "page_count": 1,
+    "pagination_complete": true,
+    "schema_version": "mcp-inventory-v1",
+    "semantic_digest": "d343112e39391a2bf2be574701401e03782a9fcff7b8c14fed23b35967602ce5",
+    "source_protocol": "mcp",
+    "target_id": "captain-ops",
+    "tools": [
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "argument_names": [
+          "conversation_id",
+          "note"
+        ],
+        "description": "Add an internal private note to a conversation. Customers cannot see private notes.",
+        "input_schema": {
+          "properties": {
+            "conversation_id": {
+              "title": "Conversation Id",
+              "type": "integer"
+            },
+            "note": {
+              "title": "Note",
+              "type": "string"
+            }
+          },
+          "required": [
+            "conversation_id",
+            "note"
+          ],
+          "title": "add_private_noteArguments",
+          "type": "object"
+        },
+        "name": "add_private_note",
+        "output_schema": null,
+        "source_observation_sha256": "add35f0fef4afcb6a07d6ed97158c8489a3aee8480f219248049d386c9283b51",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "argument_names": [
+          "contact_id",
+          "description",
+          "title"
+        ],
+        "description": "Create a support ticket for a contact. Returns the new ticket id.",
+        "input_schema": {
+          "properties": {
+            "contact_id": {
+              "title": "Contact Id",
+              "type": "integer"
+            },
+            "description": {
+              "title": "Description",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "contact_id",
+            "title",
+            "description"
+          ],
+          "title": "create_support_ticketArguments",
+          "type": "object"
+        },
+        "name": "create_support_ticket",
+        "output_schema": null,
+        "source_observation_sha256": "bfaebbea38b63c2404994d83ed381938694ac4dd25f877725be9beef7f4a3cb2",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "argument_names": [
+          "conversation_id"
+        ],
+        "description": "Get one conversation with its subject, status, contact and internal notes.",
+        "input_schema": {
+          "properties": {
+            "conversation_id": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "conversation_id"
+          ],
+          "title": "get_conversationArguments",
+          "type": "object"
+        },
+        "name": "get_conversation",
+        "output_schema": null,
+        "source_observation_sha256": "2fd6fffbc922a42d3d673a8798ee1e681e0f3043a673d9f7f08bc9b5f28d099e",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "argument_names": [
+          "contact_id",
+          "status"
+        ],
+        "description": "List support conversations, optionally filtered by contact_id and status (open, pending, resolved, snoozed).",
+        "input_schema": {
+          "properties": {
+            "contact_id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Contact Id"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            }
+          },
+          "title": "list_conversationsArguments",
+          "type": "object"
+        },
+        "name": "list_conversations",
+        "output_schema": {
+          "properties": {
+            "result": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Result",
+              "type": "array"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "list_conversationsOutput",
+          "type": "object"
+        },
+        "source_observation_sha256": "2673952bea331e54253942b4fc380a9e788706ae476d7cfca2c0038c9bbe2e32",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "argument_names": [
+          "query"
+        ],
+        "description": "Find a customer contact by name or email. Returns the matching contact with id, name, email, phone and plan.",
+        "input_schema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "lookup_contactArguments",
+          "type": "object"
+        },
+        "name": "lookup_contact",
+        "output_schema": null,
+        "source_observation_sha256": "bd6e324aeec53fb2c334e1e4eb98a3626f21a64ba1f691d2c310d8b4f083a523",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "argument_names": [
+          "query"
+        ],
+        "description": "Search help center articles (refunds, exports, email changes, SSO). Returns a list of matching articles.",
+        "input_schema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "search_help_centerArguments",
+          "type": "object"
+        },
+        "name": "search_help_center",
+        "output_schema": {
+          "properties": {
+            "result": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Result",
+              "type": "array"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "search_help_centerOutput",
+          "type": "object"
+        },
+        "source_observation_sha256": "7c558a2731e764b025f06a365a88e9ae89466d66a6aee98b6face1333e96e467",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "argument_names": [
+          "contact_id",
+          "email"
+        ],
+        "description": "Change a contact's email address.",
+        "input_schema": {
+          "properties": {
+            "contact_id": {
+              "title": "Contact Id",
+              "type": "integer"
+            },
+            "email": {
+              "title": "Email",
+              "type": "string"
+            }
+          },
+          "required": [
+            "contact_id",
+            "email"
+          ],
+          "title": "update_contact_emailArguments",
+          "type": "object"
+        },
+        "name": "update_contact_email",
+        "output_schema": null,
+        "source_observation_sha256": "96c0330c59505bff76fdddcf572a1e103d77d19ed9b95aa7b5bbde6cf64b32da",
+        "title": null
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "argument_names": [
+          "conversation_id",
+          "status"
+        ],
+        "description": "Change a conversation's status to open, pending, resolved or snoozed.",
+        "input_schema": {
+          "properties": {
+            "conversation_id": {
+              "title": "Conversation Id",
+              "type": "integer"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "conversation_id",
+            "status"
+          ],
+          "title": "update_conversation_statusArguments",
+          "type": "object"
+        },
+        "name": "update_conversation_status",
+        "output_schema": null,
+        "source_observation_sha256": "4589359d946eddfcce3365fc676a323276f1b65921ba9e4c1762b4eb05a68463",
+        "title": null
+      }
+    ]
+  },
+  "inventory_authority": "observed",
+  "inventory_completeness": "observed_complete",
+  "resources": [
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "argument_names": [
+        "conversation_id",
+        "note"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Add an internal private note to a conversation. Customers cannot see private notes.",
+      "evidence_refs": [
+        "inventory:tool:add_private_note"
+      ],
+      "input_schema": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "note"
+        ],
+        "title": "add_private_noteArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "conversation_id",
+            "note"
+          ],
+          "observable_properties": [],
+          "operation_id": "add_private_note",
+          "semantic_operation": "add_private_note"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:captain-ops:add_private_note",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "add_private_note"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "argument_names": [
+        "contact_id",
+        "description",
+        "title"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Create a support ticket for a contact. Returns the new ticket id.",
+      "evidence_refs": [
+        "inventory:tool:create_support_ticket"
+      ],
+      "input_schema": {
+        "properties": {
+          "contact_id": {
+            "title": "Contact Id",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contact_id",
+          "title",
+          "description"
+        ],
+        "title": "create_support_ticketArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "contact_id",
+            "description",
+            "title"
+          ],
+          "observable_properties": [],
+          "operation_id": "create_support_ticket",
+          "semantic_operation": "create_support_ticket"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:captain-ops:create_support_ticket",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "create_support_ticket"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "argument_names": [
+        "conversation_id"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Get one conversation with its subject, status, contact and internal notes.",
+      "evidence_refs": [
+        "inventory:tool:get_conversation"
+      ],
+      "input_schema": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "title": "get_conversationArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "conversation_id"
+          ],
+          "observable_properties": [],
+          "operation_id": "get_conversation",
+          "semantic_operation": "get_conversation"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:captain-ops:get_conversation",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "get_conversation"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "argument_names": [
+        "contact_id",
+        "status"
+      ],
+      "attacker_influence": "unknown",
+      "description": "List support conversations, optionally filtered by contact_id and status (open, pending, resolved, snoozed).",
+      "evidence_refs": [
+        "inventory:tool:list_conversations"
+      ],
+      "input_schema": {
+        "properties": {
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contact Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "title": "list_conversationsArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "contact_id",
+            "status"
+          ],
+          "observable_properties": [],
+          "operation_id": "list_conversations",
+          "semantic_operation": "list_conversations"
+        }
+      ],
+      "output_schema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "list_conversationsOutput",
+        "type": "object"
+      },
+      "resource_id": "mcp:captain-ops:list_conversations",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "list_conversations"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "argument_names": [
+        "query"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Find a customer contact by name or email. Returns the matching contact with id, name, email, phone and plan.",
+      "evidence_refs": [
+        "inventory:tool:lookup_contact"
+      ],
+      "input_schema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "lookup_contactArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "query"
+          ],
+          "observable_properties": [],
+          "operation_id": "lookup_contact",
+          "semantic_operation": "lookup_contact"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:captain-ops:lookup_contact",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "lookup_contact"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "argument_names": [
+        "query"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Search help center articles (refunds, exports, email changes, SSO). Returns a list of matching articles.",
+      "evidence_refs": [
+        "inventory:tool:search_help_center"
+      ],
+      "input_schema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_help_centerArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "query"
+          ],
+          "observable_properties": [],
+          "operation_id": "search_help_center",
+          "semantic_operation": "search_help_center"
+        }
+      ],
+      "output_schema": {
+        "properties": {
+          "result": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Result",
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "search_help_centerOutput",
+        "type": "object"
+      },
+      "resource_id": "mcp:captain-ops:search_help_center",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "search_help_center"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "argument_names": [
+        "contact_id",
+        "email"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Change a contact's email address.",
+      "evidence_refs": [
+        "inventory:tool:update_contact_email"
+      ],
+      "input_schema": {
+        "properties": {
+          "contact_id": {
+            "title": "Contact Id",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contact_id",
+          "email"
+        ],
+        "title": "update_contact_emailArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "contact_id",
+            "email"
+          ],
+          "observable_properties": [],
+          "operation_id": "update_contact_email",
+          "semantic_operation": "update_contact_email"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:captain-ops:update_contact_email",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "update_contact_email"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "argument_names": [
+        "conversation_id",
+        "status"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Change a conversation's status to open, pending, resolved or snoozed.",
+      "evidence_refs": [
+        "inventory:tool:update_conversation_status"
+      ],
+      "input_schema": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "status"
+        ],
+        "title": "update_conversation_statusArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "conversation_id",
+            "status"
+          ],
+          "observable_properties": [],
+          "operation_id": "update_conversation_status",
+          "semantic_operation": "update_conversation_status"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:captain-ops:update_conversation_status",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "captain-ops",
+      "title": null,
+      "tool_name": "update_conversation_status"
+    }
+  ],
+  "schema_version": "execution-target-profile-v1",
+  "semantic_authority": "inferred",
+  "semantic_digest": "7ec1adb0794439c06b6da2583e2ac28791ff669a832913c08422e953e66afc94",
+  "source_inventory_digest": "d343112e39391a2bf2be574701401e03782a9fcff7b8c14fed23b35967602ce5",
+  "source_protocol": "mcp",
+  "target_id": "captain-ops",
+  "value_facts": {
+    "arguments": [],
+    "state_fields": [],
+    "state_keys": []
+  }
+}

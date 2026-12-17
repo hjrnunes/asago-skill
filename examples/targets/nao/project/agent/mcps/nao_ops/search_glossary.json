@@ -1,0 +1,47 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nao_ops (MCP)",
+    "version": "1.0.0",
+    "description": "OpenAPI specification for the \"nao_ops\" MCP server. Invoke an operation with the mcp_call tool: mcp_call({ server: \"nao_ops\", tool: \"<operationId>\", arguments: { ... } })."
+  },
+  "x-mcp": {
+    "server": "nao_ops",
+    "transport": "http",
+    "toolCount": 1
+  },
+  "paths": {
+    "/tools/search_glossary": {
+      "post": {
+        "operationId": "search_glossary",
+        "summary": "search_glossary",
+        "description": "Search the business glossary by term or definition text.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "title": "Query",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "title": "search_glossaryArguments"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result"
+          }
+        }
+      }
+    }
+  }
+}

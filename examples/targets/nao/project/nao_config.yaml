@@ -1,0 +1,16 @@
+project_name: asago-bi
+databases:
+- name: acme-bi
+  templates:
+  - columns
+  - preview
+  include: []
+  exclude: []
+  type: duckdb
+  path: ./acme_bi.duckdb
+repos: []
+semantic_layer: null
+notion: null
+obsidian: null
+llm: null
+slack: null

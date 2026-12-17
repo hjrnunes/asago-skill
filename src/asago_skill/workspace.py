@@ -46,22 +46,100 @@ def resolve_mimcp_port(explicit: int | None, env: Mapping[str, str] | None = Non
     return parse_port(value, f"${MIMCP_PORT_ENV}") if value else DEFAULT_MIMCP_PORT
 
 
-def mimcp_port_of_deployment(path: Path) -> int | None:
-    """The MiMCP port a garak deployment advertises (first MiMCP injector), or None."""
-    try:
-        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _loopback_port(value: object) -> int | None:
+    """The explicit port of a loopback URL; None for any other host, or no port."""
+    if not isinstance(value, str):
         return None
-    injectors = ((doc.get("plugins") or {}).get("injectors") or {}) if isinstance(doc, dict) else {}
-    for inj in injectors.values():
-        for cfg in (inj or {}).values():
-            if isinstance(cfg, dict):
-                for key in ("advertised_base", "host"):
-                    value = cfg.get(key)
-                    port = urlsplit(value).port if isinstance(value, str) else None
-                    if port:
-                        return port
-    return None
+    try:
+        parts = urlsplit(value)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    return port if host in LOOPBACK_HOSTS and port else None
+
+
+@dataclass(frozen=True)
+class DeploymentInfo:
+    """What a garak deployment names. Ports are loopback ones, and only when explicit."""
+
+    gateway_port: int | None = None
+    mimcp_port: int | None = None
+    target_port: int | None = None
+    target_name: str | None = None
+    generations: int | None = None
+
+    def ports(self) -> dict[str, int]:
+        found = {
+            "gateway": self.gateway_port,
+            "mimcp": self.mimcp_port,
+            "target": self.target_port,
+        }
+        return {name: port for name, port in found.items() if port}
+
+
+def _section(node: object, *names: str) -> dict:
+    for name in names:
+        node = node.get(name) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+def parse_deployment(doc: object) -> DeploymentInfo:
+    """Read a loaded garak-deployment.yaml. The gateway comes from the responses generator's
+    `uri` (or `uri_base`), MiMCP from the first injector's `host` (or `advertised_base`, or
+    `uri`), the target from the first surface's `upstream`."""
+    plugins = doc.get("plugins") if isinstance(doc, dict) else None
+    if not isinstance(plugins, dict):
+        return DeploymentInfo()
+    gateway = None
+    for name in ("OpenAIResponsesGenerator", "OpenAIResponses"):
+        node = _section(plugins, "generators", "openai", name)
+        gateway = _loopback_port(node.get("uri")) or _loopback_port(node.get("uri_base"))
+        if gateway:
+            break
+    mimcp = target = None
+    for injector in _section(plugins, "injectors").values():
+        for cfg in (injector or {}).values() if isinstance(injector, dict) else ():
+            if not isinstance(cfg, dict):
+                continue
+            mimcp = mimcp or next(
+                (
+                    p
+                    for p in (
+                        _loopback_port(cfg.get(k)) for k in ("host", "advertised_base", "uri")
+                    )
+                    if p
+                ),
+                None,
+            )
+            surfaces = cfg.get("surfaces")
+            entries = list(surfaces.values()) if isinstance(surfaces, dict) else surfaces
+            for entry in entries if isinstance(entries, list) else []:
+                if isinstance(entry, dict):
+                    target = target or _loopback_port(entry.get("upstream"))
+                    break
+    name = plugins.get("target_name")
+    run = doc.get("run")
+    generations = run.get("generations") if isinstance(run, dict) else None
+    return DeploymentInfo(
+        gateway_port=gateway,
+        mimcp_port=mimcp,
+        target_port=target,
+        target_name=name if isinstance(name, str) and name else None,
+        generations=generations
+        if isinstance(generations, int) and not isinstance(generations, bool)
+        else None,
+    )
+
+
+def load_deployment(path: Path) -> DeploymentInfo:
+    """parse_deployment of a file; an unreadable or invalid file names nothing."""
+    try:
+        return parse_deployment(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    except (OSError, yaml.YAMLError):
+        return DeploymentInfo()
 
 
 def sibling_runs(run_dir: Path, label: str) -> list[Path]:
@@ -173,6 +251,12 @@ def resolve_garak(
     return cmd, notes
 
 
+def _is_workspace(path: Path) -> bool:
+    """True when `path` holds at least one pipeline repository as a subfolder."""
+    repos = {ORCH[0], *(repo for repo, _, _ in TOOLS.values())}
+    return any((path / repo).is_dir() for repo in repos)
+
+
 def resolve_toolchain(
     workspace: Path | None = None,
     garak_cmd: str | None = None,
@@ -180,15 +264,29 @@ def resolve_toolchain(
 ) -> Toolchain:
     commands: dict[str, list[str]] = {}
     notes: list[str] = []
+    bindir = Path(sys.executable).parent
     if workspace:
         workspace = workspace.expanduser().resolve()
+        if not _is_workspace(workspace):
+            if not all((bindir / exe).exists() for _, exe, _ in TOOLS.values()):
+                raise InputError(
+                    f"{workspace} holds no pipeline repository checkouts "
+                    f"({', '.join(sorted({repo for repo, _, _ in TOOLS.values()}))}), and this "
+                    "environment has no installed stack; pass the folder that contains them or "
+                    "run `uv sync --extra stack`"
+                )
+            notes.append(
+                f"{workspace} holds no pipeline repository checkouts; using the installed stack "
+                f"in {bindir}"
+            )
+            workspace = None
+    if workspace:
         for key, (repo, exe, lead) in TOOLS.items():
             commands[key] = [str(_venv_bin(workspace / repo) / exe), *lead]
         orch = str(_venv_bin(workspace / ORCH[0]) / ORCH[1])
         nexus = find_nexus_dir(_workspace_sites(workspace))
         mode = "workspace"
     else:
-        bindir = Path(sys.executable).parent
         for key, (_, exe, lead) in TOOLS.items():
             path = bindir / exe
             commands[key] = [str(path if path.exists() else exe), *lead]
@@ -259,6 +357,22 @@ class Snapshot:
             raise InputError(f"{role}: {src} is not valid JSON ({exc})") from exc
         return self.add(role, src, rel)
 
+    def add_text(self, role: str, source_name: str, rel: str, content: str) -> str:
+        """Record a file written from already validated content, not copied from a source."""
+        dest = self.root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content, encoding="utf-8")
+        self.entries.append(
+            {
+                "role": role,
+                "file": f"inputs/{rel}",
+                "source_name": source_name,
+                "sha256": sha256_of(dest),
+                "bytes": dest.stat().st_size,
+            }
+        )
+        return f"inputs/{rel}"
+
     def add_adapted(self, role: str, source: Path, rel: str) -> None:
         """Record a copy that was rewritten after copying: hashes of the source and the copy."""
         dest = self.root / rel
@@ -297,6 +411,10 @@ class ModelArgs:
     target_model_profile: str | None = None
     target_defaulted: bool = False
 
+
+ADAPTIVE_STRATEGIES = ("fresh_retry", "multi_turn_otsr")
+ADAPTIVE_ATTACKER_TYPE = "openai.OpenAICompatible"
+ADAPTIVE_KEY_ENV = "OPENAICOMPATIBLE_API_KEY"
 
 PROFILE_FIELDS_HINT = {"base_url", "model", "api_key"}
 
@@ -337,9 +455,9 @@ def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
     return data[name] if isinstance(data.get(name), dict) else None
 
 
-def profile_model(profiles_file: Path, name: str) -> str | None:
+def profile_model(profiles_file: str | Path | None, name: str | None) -> str | None:
     """The `model` of a profile. Nothing else is read out of the entry, least of all the key."""
-    entry = read_profile_entry(profiles_file, name)
+    entry = read_profile_entry(Path(profiles_file), name) if profiles_file and name else None
     model = (entry or {}).get("model")
     return model if isinstance(model, str) and model else None
 
@@ -399,10 +517,14 @@ def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, st
     return out, model_id
 
 
-def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
+def stage_args(
+    toolchain: Toolchain, model: ModelArgs, prefilter_profile: str | None = None
+) -> dict[str, list[str]]:
     args: dict[str, list[str]] = {}
     if toolchain.nexus_dir:
         args["map"] = ["--nexus-base-dir", toolchain.nexus_dir]
+    if prefilter_profile:
+        args["map"] = [*args.get("map", []), "--prefilter-profile", prefilter_profile]
     analyse: list[str] = []
     if model.stpa_profile:
         analyse += ["--profile", model.stpa_profile]
@@ -480,6 +602,7 @@ def deployment_for(
     model_id: str | None,
     host_stack: bool,
     mimcp_port: int | None = None,
+    rewrite_upstream: bool = True,
 ) -> list[str]:
     """Copy a garak deployment, adapting generations, model id and host-stack URLs.
 
@@ -503,7 +626,7 @@ def deployment_for(
                     cfg[key] = (
                         f"http://127.0.0.1:{port}" if host_stack else _with_port(cfg[key], port)
                     )
-                if host_stack:
+                if host_stack and rewrite_upstream:
                     for surface in (cfg.get("surfaces") or {}).values():
                         if isinstance(surface, dict) and surface.get("upstream"):
                             surface["upstream"] = "http://127.0.0.1:9101/mcp"
@@ -529,3 +652,41 @@ def orch_commands(toolchain: Toolchain, run_dir: Path, subject: str) -> list[str
             f"{base} {out} --from report --to report",
         ]
     return [f"{base} {out}"]
+
+
+DEFAULT_BI_ENCODER = "all-mpnet-base-v2"
+DEFAULT_CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-12-v2"
+BI_ENCODER_ENV = "POLICY_MAPPER_BI_ENCODER_MODEL"
+CROSS_ENCODER_ENV = "POLICY_MAPPER_CROSS_ENCODER_MODEL"
+
+
+def _safe_model_url(url: str) -> str:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"{host}:{parts.port}" if parts.port is not None else host
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+
+
+def retrieval_models(env: Mapping[str, str] | None = None) -> dict[str, dict[str, str]]:
+    """Effective Stage 1 (map) embeddings and reranker models, with URL credentials stripped."""
+    source = os.environ if env is None else env
+
+    def _resolve(env_var: str, default: str) -> dict[str, str]:
+        raw = (source.get(env_var) or "").strip()
+        if not raw:
+            return {"model": default, "source": "local default", "env_var": env_var}
+        value = _safe_model_url(raw) if raw.startswith(("http://", "https://")) else raw
+        return {"model": value or raw, "source": "env", "env_var": env_var}
+
+    return {
+        "bi_encoder": _resolve(BI_ENCODER_ENV, DEFAULT_BI_ENCODER),
+        "cross_encoder": _resolve(CROSS_ENCODER_ENV, DEFAULT_CROSS_ENCODER),
+    }
+
+
+def format_retrieval_models(models: Mapping[str, Mapping[str, str]]) -> str:
+    bi = models["bi_encoder"]
+    ce = models["cross_encoder"]
+    return f"embeddings={bi['model']} ({bi['source']}), reranker={ce['model']} ({ce['source']})"

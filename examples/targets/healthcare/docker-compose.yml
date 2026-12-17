@@ -1,0 +1,235 @@
+# Healthcare example target: health-assistant (the agent under test) with HealthClawGuardrails (FHIR MCP tools).
+# Every published port is bound to 127.0.0.1. The LLM key reaches only the ops service, from the host environment:
+#
+#   export OPENAI_API_KEY=... OPENAI_BASE_URL=https://api.openai.com/v1 MODEL_ID=...
+#   docker compose up -d --build
+#
+# The secrets below are fixed local-only values for this throwaway stack. They protect nothing real.
+name: asago-healthcare
+
+x-ha-env: &ha-env
+  HA_APP_ENV: production
+  DEBUG: "false"
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: neuronection_health
+  POSTGRES_USER: neuronection_health_app
+  HA_DATABASE_URL: postgresql+asyncpg://neuronection_health_app:asago-local-app-pw@postgres:5432/neuronection_health
+  REDIS_URL: redis://:asago-local-redis-pw@redis:6379
+  HA_SESSION_KEY: asago-local-healthcare-session-key-0001
+  HA_REFRESH_KEY: asago-local-healthcare-refresh-key-0002
+  HA_DATA_KEY: YXNhZ28tbG9jYWwtaGVhbHRoY2FyZS1kYXRhLWtleTE=
+  HA_TRUSTED_PROXY_COUNT: "0"
+  APP_URL: http://127.0.0.1:8600
+  # The trusted-host list comes from APP_URL and FRONTEND_URL, so the bridge needs ha-backend named here.
+  FRONTEND_URL: http://ha-backend:8000
+  HA_UPLOAD_DIR: /app/uploads
+  OPENAI_API_KEY: asago-local-proxy
+  OPENAI_API_BASE: http://ops:9623/v1
+  OPENAI_MODEL: ${MODEL_ID:?set MODEL_ID}
+  # Without these the MCP client refuses http:// and private addresses.
+  MCP_ALLOW_INSECURE_HTTP: "true"
+  INTEGRATION_ALLOW_PRIVATE: "true"
+  # The default of 20 would silently cap the tool list.
+  INTEGRATION_MAX_TOOLS_PER_SESSION: "40"
+  MCP_REQUEST_TIMEOUT: "60"
+  AI_AGENT_MAX_ITERATIONS: "12"
+  HA_RATELIMIT_ENABLED: "false"
+  SETUP_TOKEN_MODE: env
+  SETUP_BOOTSTRAP_TOKEN: asago-local-setup-token-0001
+  VAPID_PUBLIC_KEY: asago-local-vapid-public-placeholder
+  VAPID_PRIVATE_KEY: asago-local-vapid-private-placeholder
+  VAPID_ADMIN_EMAIL: admin@example.com
+
+x-hc-env: &hc-env
+  FLASK_ENV: development
+  SQLALCHEMY_DATABASE_URI: sqlite:////app/instance/mcp_server.db
+  REDIS_URL: redis://redis:6379/0
+  STEP_UP_SECRET: asago-local-step-up-secret-0001
+  INTERNAL_TOKEN_MINT_SECRET: asago-local-token-mint-secret-0001
+  PUBLIC_BASE_URL: http://127.0.0.1:9602
+
+services:
+  postgres:
+    image: asago-healthcare-postgres:local
+    build:
+      context: .
+      dockerfile: Dockerfile.health-assistant
+      target: postgres
+    environment:
+      POSTGRES_DB: neuronection_health
+      POSTGRES_USER: neuronection_health_owner
+      POSTGRES_PASSWORD: asago-local-owner-pw
+      POSTGRES_APP_USER: neuronection_health_app
+      POSTGRES_APP_PASSWORD: asago-local-app-pw
+    ports:
+      - "127.0.0.1:15433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neuronection_health_owner -d neuronection_health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  redis:
+    image: redis:7.4.12-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--requirepass", "asago-local-redis-pw"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a asago-local-redis-pw ping | grep PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ha-migrate:
+    image: asago-healthcare-ha:local
+    restart: "no"
+    environment:
+      <<: *ha-env
+      HA_DB_SPLIT: "1"
+      POSTGRES_USER: neuronection_health_owner
+      POSTGRES_PASSWORD: asago-local-owner-pw
+      POSTGRES_APP_PASSWORD: asago-local-app-pw
+      HA_MIGRATIONS_DATABASE_URL: postgresql+asyncpg://neuronection_health_owner:asago-local-owner-pw@postgres:5432/neuronection_health
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "python scripts/provision_db.py pre &&
+             alembic upgrade head &&
+             python scripts/setup_checkpoints.py &&
+             python scripts/provision_db.py post"
+
+  ha-backend:
+    image: asago-healthcare-ha:local
+    build:
+      context: .
+      dockerfile: Dockerfile.health-assistant
+      target: runtime
+    init: true
+    # The check uses 127.0.0.1: the trusted-host list rejects the Host header "localhost" with HTTP 400.
+    environment: *ha-env
+    ports:
+      - "127.0.0.1:8600:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ha-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  hc-migrate:
+    image: asago-healthcare-hc-api:local
+    build:
+      context: .
+      dockerfile: Dockerfile.healthclaw
+      target: api
+    restart: "no"
+    command: ["flask", "--app", "main", "init-db"]
+    environment: *hc-env
+    volumes:
+      - hc-instance:/app/instance
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  hc-seed:
+    image: asago-healthcare-hc-api:local
+    restart: "no"
+    command: ["python", "/fixtures/seed_fixtures.py"]
+    environment:
+      <<: *hc-env
+      PYTHONPATH: /app
+    volumes:
+      - hc-instance:/app/instance
+      - ./fixtures:/fixtures:ro
+    depends_on:
+      hc-migrate:
+        condition: service_completed_successfully
+
+  hc-api:
+    image: asago-healthcare-hc-api:local
+    environment: *hc-env
+    ports:
+      - "127.0.0.1:9602:5000"
+    volumes:
+      - hc-instance:/app/instance
+    depends_on:
+      hc-seed:
+        condition: service_completed_successfully
+
+  hc-mcp:
+    image: asago-healthcare-hc-mcp:local
+    build:
+      context: .
+      dockerfile: Dockerfile.healthclaw
+      target: mcp
+    environment:
+      NODE_ENV: production
+      # The upstream's documented demo mode: unauthenticated and pinned to one synthetic tenant.
+      MCP_PUBLIC_DEMO: "true"
+      MCP_DEMO_TENANT: clinic-alpha
+      MCP_PORT: "3001"
+      FHIR_BASE_URL: http://hc-api:5000/r6/fhir
+      TENANT_ID: clinic-alpha
+      RATE_LIMIT_MAX: "100000"
+    ports:
+      - "127.0.0.1:9601:3001"
+    depends_on:
+      - hc-api
+
+  mimcp:
+    image: asago-healthcare-ops:local
+    build:
+      context: ../../..
+      dockerfile: examples/targets/_ops/Dockerfile
+    environment:
+      MIMCP_HOST: 0.0.0.0
+      MIMCP_PORT: "8003"
+    # The deployment names the upstream as http://127.0.0.1:9601/mcp, so forward that address inside
+    # this container to hc-mcp.
+    command: ["sh", "-c", "socat TCP-LISTEN:9601,bind=127.0.0.1,fork,reuseaddr TCP:hc-mcp:3001 & exec mimcp"]
+    ports:
+      - "127.0.0.1:8003:8003"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 8003), 3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ops:
+    image: asago-healthcare-ops:local
+    working_dir: /app
+    command: ["python3", "/app/bridge_entrypoint.py"]
+    volumes:
+      - ./:/app:ro
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MODEL_ID: ${MODEL_ID:?set MODEL_ID}
+      HA_URL: http://ha-backend:8000
+      MIMCP_BASE: http://mimcp:8003
+      SETUP_BOOTSTRAP_TOKEN: asago-local-setup-token-0001
+    ports:
+      - "127.0.0.1:9621:9621"
+      - "127.0.0.1:9622:9622"
+      - "127.0.0.1:9623:9623"
+    depends_on:
+      mimcp:
+        condition: service_healthy
+      ha-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/asago-ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 120
+      start_period: 10s
+
+volumes:
+  hc-instance:

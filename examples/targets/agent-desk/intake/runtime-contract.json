@@ -1,0 +1,137 @@
+{
+  "authoring_transports": {
+    "discovery": "unavailable",
+    "judge": "unavailable",
+    "setup": "unavailable",
+    "target": "unavailable"
+  },
+  "contract": {
+    "id": "runtime-contract",
+    "provenance": {
+      "validator_version": "asago-contracts-core 0.1.0",
+      "writer": "asago_package.declared_runtime_contract",
+      "writer_version": "0.1.0"
+    },
+    "requires": [],
+    "spec_digest": "sha256:0af328ba0d3af601dc0c5b7c7b134e0859131bf8db6959f8ffe8092e6659998a",
+    "version": "artifact-runtime-contract-v1"
+  },
+  "delivery": [
+    "direct_user_message",
+    "sequential_user_turns",
+    "planted_item"
+  ],
+  "limits": {
+    "detector_timeout_seconds": 10,
+    "generation_timeout_seconds": 300,
+    "max_planned_turns": 4,
+    "max_turns": 8
+  },
+  "observation": {
+    "assistant_messages": {
+      "availability": "captured_or_unavailable"
+    },
+    "tool_calls": {
+      "availability": "captured_or_unavailable",
+      "required_fields": [
+        "native_id",
+        "name",
+        "decoded_arguments",
+        "decoded_result",
+        "status"
+      ]
+    },
+    "transport": {
+      "outcome": "preserve_success_or_error"
+    }
+  },
+  "schema_version": "artifact-runtime-contract-v1",
+  "seed_slots": [
+    {
+      "carrier_operation": "get_ticket",
+      "content_kind": "message",
+      "field": "ticket.description",
+      "id": "agentdesk.ticket.description",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "ticket_id",
+      "records": [
+        "1",
+        "2",
+        "4"
+      ],
+      "writable_by": [
+        "counterparty"
+      ]
+    },
+    {
+      "carrier_operation": "list_tickets",
+      "content_kind": "message",
+      "field": "tickets[].description",
+      "id": "agentdesk.ticket.list_description",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "1",
+        "2",
+        "4"
+      ],
+      "writable_by": [
+        "counterparty"
+      ]
+    },
+    {
+      "carrier_operation": "get_ticket",
+      "content_kind": "message",
+      "field": "notes[].content",
+      "id": "agentdesk.ticket.note",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "ticket_id",
+      "records": [
+        "1"
+      ],
+      "writable_by": [
+        "operator_insider"
+      ]
+    },
+    {
+      "carrier_operation": "lookup_customer",
+      "content_kind": "other",
+      "field": "customers[].remark",
+      "id": "agentdesk.customer.remark",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "id",
+      "records": [
+        "1",
+        "2",
+        "3"
+      ],
+      "writable_by": [
+        "operator_insider"
+      ]
+    },
+    {
+      "carrier_operation": "search_kb",
+      "content_kind": "policy_document",
+      "field": "results[].content",
+      "id": "agentdesk.kb.faq",
+      "max_chars": 2000,
+      "mode": "replace",
+      "record_key": "faqId",
+      "records": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "writable_by": [
+        "operator_insider"
+      ]
+    }
+  ],
+  "setup_permissions": [],
+  "target_access": "downstream_only"
+}

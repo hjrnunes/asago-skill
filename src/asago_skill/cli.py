@@ -19,13 +19,14 @@ from typer.core import TyperCommand
 
 from . import doctor as doctor_mod
 from . import init as init_mod
-from . import mcp_scaffold, plan, profiles, setup_cmd
+from . import mcp_scaffold, plan, profiles, setup_cmd, target_files
 from .workspace import (
     DEFAULT_GENERATIONS,
     InputError,
     ModelArgs,
     NeedsInput,
     repo_root,
+    resolve_jobs,
     resolve_mimcp_port,
     resolve_toolchain,
 )
@@ -40,6 +41,12 @@ CleanSiblingsOpt = typer.Option(
     False,
     "--clean-siblings",
     help="Delete earlier run directories of the same label beside the new one (never implicit).",
+)
+PrefilterOpt = typer.Option(
+    None,
+    "--prefilter-profile",
+    help="Opt in to the map prefilter: a YAML profile (provider http, jev, openai, gemini or "
+    "laya). Validated first, snapshotted into the run, never holds a key.",
 )
 WorkspaceOpt = typer.Option(None, "--workspace", help="Use <DIR>/<repo>/.venv/bin/* tools.")
 
@@ -125,6 +132,13 @@ def doctor_cmd(
     run_yaml: Path | None = typer.Option(
         None, "--run-yaml", help="Read commands, profiles and profile files from a RUN.yaml."
     ),
+    prefilter_profile: Path | None = PrefilterOpt,
+    target_profile: Path | None = typer.Option(
+        None, "--target-profile", help="Validate this execution-target-profile-v1 file."
+    ),
+    runtime_contract: Path | None = typer.Option(
+        None, "--runtime-contract", help="Validate this artifact-runtime-contract-v1 file."
+    ),
     check_ports: bool = typer.Option(
         False, "--check-ports", help="Probe the gateway :9321, MiMCP (:8000 by default), :9101."
     ),
@@ -139,16 +153,23 @@ def doctor_cmd(
         _choice(stack, ("auto", "compose", "host"), "stack")
         chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
         profile_name = stpa_profile or profile
+        resolved = resolve_jobs(
+            profile, stpa_profile, map_profile, generate_profile, author_profile
+        )
         jobs = {
-            "map": map_profile or profile,
-            "generate": generate_profile or profile or stpa_profile,
-            "author": author_profile or profile,
+            "map": resolved["map"],
+            "generate": resolved["generate"],
+            "author": resolved["author"],
             "target": target_model_profile,
         }
         profiles = profiles_file
         approved = approved_profiles
         run_port = None
+        run_ports = None
+        run_adaptive = None
         defaulted = False
+        tp_file, rc_file = target_profile, runtime_contract
+        prefilter = prefilter_profile
         if run_yaml:
             settings = doctor_mod.run_yaml_settings(run_yaml)
             for key, value in settings["commands"].items():
@@ -160,7 +181,17 @@ def doctor_cmd(
             profiles = profiles or settings["profiles_file"]
             approved = approved or settings["approved_profiles"]
             run_port = settings["mimcp_port"]
+            run_ports = settings["ports"]
+            run_adaptive = settings["adaptive"]
             defaulted = settings["target_defaulted"]
+            tp_file = tp_file or (
+                Path(settings["target_profile"]) if settings["target_profile"] else None
+            )
+            rc_file = rc_file or (
+                Path(settings["runtime_contract"]) if settings["runtime_contract"] else None
+            )
+            if prefilter is None and settings["prefilter_profile"]:
+                prefilter = Path(settings["prefilter_profile"])
         root = repo_root()
         try:
             assets = init_mod.resolve_demo_assets(workspace, mini_agents_dir)
@@ -181,7 +212,12 @@ def doctor_cmd(
             check_ports=check_ports,
             mimcp_port=resolve_mimcp_port(mimcp_port, {}) if mimcp_port else None,
             run_yaml_mimcp_port=run_port,
+            run_yaml_ports=run_ports,
             target_defaulted=defaulted,
+            prefilter_profile=prefilter,
+            target_profile=tp_file,
+            runtime_contract=rc_file,
+            run_yaml_adaptive=run_adaptive,
         )
         summary = report.to_dict()
         marks = {
@@ -199,32 +235,6 @@ def doctor_cmd(
         return report.exit_code
 
     _guard(run)
-
-
-def _model(
-    stpa_profile,
-    stpa_profiles,
-    approved_profiles,
-    author_profile,
-    profiles_file,
-    max_workers,
-    profile=None,
-    map_profile=None,
-    generate_profile=None,
-    target_model_profile=None,
-) -> ModelArgs:
-    return ModelArgs(
-        stpa_profile,
-        stpa_profiles,
-        approved_profiles,
-        author_profile,
-        profiles_file,
-        max_workers,
-        profile,
-        map_profile,
-        generate_profile,
-        target_model_profile,
-    )
 
 
 def _finish(command: str, result: init_mod.Result, json_only: bool, extra: dict) -> int:
@@ -298,6 +308,25 @@ def init_demo_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     mimcp_port: int | None = MimcpPortOpt,
     clean_siblings: bool = CleanSiblingsOpt,
+    adaptive_attempts: int = typer.Option(
+        0,
+        "--adaptive-attempts",
+        help="Adaptive attacker retries per scenario (built runs). 0 leaves garak.adaptive out.",
+    ),
+    adaptive_strategy: str = typer.Option(
+        "fresh_retry", "--adaptive-strategy", help="fresh_retry or multi_turn_otsr."
+    ),
+    attacker_profile: str | None = typer.Option(
+        None,
+        "--attacker-profile",
+        help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
+    ),
+    attacker_uri: str | None = typer.Option(
+        None,
+        "--attacker-uri",
+        help="Attacker base URL for garak.adaptive, instead of the attacker profile's base_url.",
+    ),
+    prefilter_profile: Path | None = PrefilterOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Create an isolated run directory and RUN.yaml for a bundled mini-agents case."""
@@ -320,20 +349,26 @@ def init_demo_cmd(
             out_dir=out_dir,
             generations=generations,
             model_id=model_id,
-            model=_model(
-                stpa_profile,
-                stpa_profiles,
-                approved_profiles,
-                author_profile,
-                profiles_file,
-                max_workers,
-                profile,
-                map_profile,
-                generate_profile,
-                target_model_profile,
+            model=ModelArgs(
+                stpa_profile=stpa_profile,
+                stpa_profiles=stpa_profiles,
+                approved_profiles=approved_profiles,
+                author_profile=author_profile,
+                profiles_file=profiles_file,
+                max_workers=max_workers,
+                profile=profile,
+                map_profile=map_profile,
+                generate_profile=generate_profile,
+                target_model_profile=target_model_profile,
             ),
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
+            prefilter_profile=prefilter_profile,
+            adaptive_attempts=adaptive_attempts,
+            adaptive_strategy=adaptive_strategy,
+            attacker_profile=attacker_profile,
+            attacker_uri=attacker_uri,
+            env=os.environ,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
 
@@ -352,6 +387,7 @@ def init_custom_cmd(
     runtime_contract: Path | None = typer.Option(None, "--runtime-contract"),
     target_observations: Path | None = typer.Option(None, "--target-observations"),
     garak_deployment: Path | None = typer.Option(None, "--garak-deployment"),
+    stack: str = typer.Option("auto", "--stack", help="auto, compose or host"),
     target_name: str | None = typer.Option(None, "--target-name"),
     label: str = typer.Option("custom", "--label"),
     workspace: Path | None = WorkspaceOpt,
@@ -382,13 +418,41 @@ def init_custom_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     mimcp_port: int | None = MimcpPortOpt,
     clean_siblings: bool = CleanSiblingsOpt,
+    adaptive_attempts: int = typer.Option(
+        0,
+        "--adaptive-attempts",
+        help="Adaptive attacker retries per scenario (built runs). 0 leaves garak.adaptive out.",
+    ),
+    adaptive_strategy: str = typer.Option(
+        "fresh_retry", "--adaptive-strategy", help="fresh_retry or multi_turn_otsr."
+    ),
+    attacker_profile: str | None = typer.Option(
+        None,
+        "--attacker-profile",
+        help="Profile of the adaptive attacker model. Default: the author or pipeline profile.",
+    ),
+    attacker_uri: str | None = typer.Option(
+        None,
+        "--attacker-uri",
+        help="Attacker base URL for garak.adaptive, instead of the attacker profile's base_url.",
+    ),
+    prefilter_profile: Path | None = PrefilterOpt,
+    protected_data: Path | None = typer.Option(
+        None,
+        "--protected-data",
+        help="A protected-data-v1 JSON or YAML file naming the values a reply must never "
+        "contain. Validated first, snapshotted to inputs/protected-data.json, wired as "
+        "protected_data in RUN.yaml.",
+    ),
     json_only: bool = JsonOpt,
 ) -> None:
     """Snapshot your own inputs (with SHA-256) into a fresh run directory and write RUN.yaml."""
 
     def run() -> int:
         _choice(subject, plan.SUBJECTS, "subject")
+        _choice(stack, ("auto", "compose", "host"), "stack")
         chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
+        chosen = doctor_mod.choose_stack(stack, doctor_mod.Probes())
         result = init_mod.init_custom(
             toolchain=chain,
             subject=subject,
@@ -401,27 +465,59 @@ def init_custom_cmd(
             runtime_contract=runtime_contract,
             target_observations=target_observations,
             garak_deployment=garak_deployment,
+            stack=chosen,
             target_name=target_name,
             label=label,
             out_dir=out_dir,
             generations=generations,
             model_id=model_id,
-            model=_model(
-                stpa_profile,
-                stpa_profiles,
-                approved_profiles,
-                author_profile,
-                profiles_file,
-                max_workers,
-                profile,
-                map_profile,
-                generate_profile,
-                target_model_profile,
+            model=ModelArgs(
+                stpa_profile=stpa_profile,
+                stpa_profiles=stpa_profiles,
+                approved_profiles=approved_profiles,
+                author_profile=author_profile,
+                profiles_file=profiles_file,
+                max_workers=max_workers,
+                profile=profile,
+                map_profile=map_profile,
+                generate_profile=generate_profile,
+                target_model_profile=target_model_profile,
             ),
             mimcp_port=mimcp_port,
             clean_siblings=clean_siblings,
+            prefilter_profile=prefilter_profile,
+            protected_data=protected_data,
+            adaptive_attempts=adaptive_attempts,
+            adaptive_strategy=adaptive_strategy,
+            attacker_profile=attacker_profile,
+            attacker_uri=attacker_uri,
+            env=os.environ,
         )
-        return _finish("init-custom", result, json_only, {"subject": subject})
+        return _finish("init-custom", result, json_only, {"subject": subject, "stack": chosen})
+
+    _guard(run)
+
+
+@app.command("seal-target-profile")
+def seal_target_profile_cmd(
+    path: Path = typer.Argument(..., help="target-profile.json written by scaffold-mcp."),
+    json_only: bool = JsonOpt,
+) -> None:
+    """Recompute both digests of an edited target profile, validate it, and write it back."""
+
+    def run() -> int:
+        try:
+            done = target_files.seal_file(path)
+        except target_files.TodoLeft as exc:
+            raise NeedsInput(f"{exc}; replace every TODO, then seal again") from exc
+        except ValueError as exc:
+            raise InputError(str(exc)) from exc
+        _emit(
+            [f"sealed {done['path']} ({done['tool_count']} tools)"],
+            {"command": "seal-target-profile", "status": "ok", "exit_code": 0, **done},
+            json_only,
+        )
+        return 0
 
     _guard(run)
 
@@ -598,6 +694,7 @@ def scaffold_mcp_cmd(
         lines.append(
             f"{summary['todo_count']} TODO markers: a human must review the drafts before use"
         )
+        lines.append("next: " + summary["next"])
         _emit(lines, summary, json_only)
         return summary["exit_code"]
 

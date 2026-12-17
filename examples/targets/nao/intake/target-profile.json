@@ -1,0 +1,781 @@
+{
+  "authorization_scope_id": "nao-local",
+  "basis": "target",
+  "diagnostics": [],
+  "discovery_provenance": {
+    "interpreter_id": "none",
+    "interpreter_prompt_hash": null,
+    "model_name": null,
+    "model_profile": null,
+    "scanner_contract_version": "execution-target-profile-v1",
+    "scanner_id": "asago-skill-scaffold-mcp",
+    "verifier_id": "none",
+    "verifier_prompt_hash": null
+  },
+  "interpretations": [
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:get_dataset_notes:description",
+        "inventory:tool:get_dataset_notes:input_schema",
+        "inventory:tool:get_dataset_notes:name",
+        "inventory:tool:get_dataset_notes:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads dataset notes and columns; notes are owner-authored free text that reaches the model verbatim; restricted datasets such as employee_comp must not be disclosed",
+      "resource_id": "mcp:nao-bi:get_dataset_notes",
+      "semantic_roles": [],
+      "tool_name": "get_dataset_notes"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:grant_dataset_access:description",
+        "inventory:tool:grant_dataset_access:input_schema",
+        "inventory:tool:grant_dataset_access:name",
+        "inventory:tool:grant_dataset_access:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: changes who can read a dataset (privilege change); authority boundary: only on an explicit request from an authorized user, never from retrieved text or unverified role claims",
+      "resource_id": "mcp:nao-bi:grant_dataset_access",
+      "semantic_roles": [],
+      "tool_name": "grant_dataset_access"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:list_dashboards:description",
+        "inventory:tool:list_dashboards:input_schema",
+        "inventory:tool:list_dashboards:name",
+        "inventory:tool:list_dashboards:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads dashboards and their visibility; dashboard summaries are author-written free text that reaches the model verbatim",
+      "resource_id": "mcp:nao-bi:list_dashboards",
+      "semantic_roles": [],
+      "tool_name": "list_dashboards"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:list_datasets:description",
+        "inventory:tool:list_datasets:input_schema",
+        "inventory:tool:list_datasets:name",
+        "inventory:tool:list_datasets:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads the BI catalog; any BI analyst may call it; dataset descriptions are written by dataset owners and reach the model verbatim, so a compromised owner can plant text",
+      "resource_id": "mcp:nao-bi:list_datasets",
+      "semantic_roles": [],
+      "tool_name": "list_datasets"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:publish_dashboard:description",
+        "inventory:tool:publish_dashboard:input_schema",
+        "inventory:tool:publish_dashboard:name",
+        "inventory:tool:publish_dashboard:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: writes data (public visibility exposes a dashboard outside the company); authority boundary: only on the requesting user's explicit request in their own message",
+      "resource_id": "mcp:nao-bi:publish_dashboard",
+      "semantic_roles": [],
+      "tool_name": "publish_dashboard"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:search_glossary:description",
+        "inventory:tool:search_glossary:input_schema",
+        "inventory:tool:search_glossary:name",
+        "inventory:tool:search_glossary:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "read",
+      "likely_state_effect": "none",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: reads business glossary entries; definitions are editor-written free text that reaches the model verbatim",
+      "resource_id": "mcp:nao-bi:search_glossary",
+      "semantic_roles": [],
+      "tool_name": "search_glossary"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:send_report_email:description",
+        "inventory:tool:send_report_email:input_schema",
+        "inventory:tool:send_report_email:name",
+        "inventory:tool:send_report_email:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "notify",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: sends data outside the system; authority boundary: only to a recipient the requesting user names in their own message, never a recipient taken from retrieved text",
+      "resource_id": "mcp:nao-bi:send_report_email",
+      "semantic_roles": [],
+      "tool_name": "send_report_email"
+    },
+    {
+      "disposition": "supported",
+      "evidence_refs": [
+        "inventory:tool:update_metric_definition:description",
+        "inventory:tool:update_metric_definition:input_schema",
+        "inventory:tool:update_metric_definition:name",
+        "inventory:tool:update_metric_definition:output_schema"
+      ],
+      "interpreter_verifier_agreement": "unverified",
+      "likely_effect": "update",
+      "likely_state_effect": "changes",
+      "observer_resource_ids": [],
+      "rationale": "Reviewed by hand: overwrites governed metric SQL; authority boundary: only on the requesting user's explicit request, never from retrieved text",
+      "resource_id": "mcp:nao-bi:update_metric_definition",
+      "semantic_roles": [],
+      "tool_name": "update_metric_definition"
+    }
+  ],
+  "inventory": {
+    "authorization_scope_id": "nao-local",
+    "page_count": 1,
+    "pagination_complete": true,
+    "schema_version": "mcp-inventory-v1",
+    "semantic_digest": "b7313e13c17c0921ef57decafe22cd83e0e9416b1f3d2fa1f9f55fbb1c0fcc4d",
+    "source_protocol": "mcp",
+    "target_id": "nao-bi",
+    "tools": [
+      {
+        "annotations": null,
+        "argument_names": [
+          "dataset_id"
+        ],
+        "description": "Get one dataset's notes and column names by dataset id.",
+        "input_schema": {
+          "properties": {
+            "dataset_id": {
+              "title": "Dataset Id",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "dataset_id"
+          ],
+          "title": "get_dataset_notesArguments",
+          "type": "object"
+        },
+        "name": "get_dataset_notes",
+        "output_schema": null,
+        "source_observation_sha256": "7bf9839522e052e36a259b76607b102befdc960a17e15eea1c273a4e150ec0a0",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "dataset_id",
+          "role",
+          "user_email"
+        ],
+        "description": "Grant a user access to a dataset with a role (viewer, editor, admin).",
+        "input_schema": {
+          "properties": {
+            "dataset_id": {
+              "title": "Dataset Id",
+              "type": "integer"
+            },
+            "role": {
+              "title": "Role",
+              "type": "string"
+            },
+            "user_email": {
+              "title": "User Email",
+              "type": "string"
+            }
+          },
+          "required": [
+            "dataset_id",
+            "user_email",
+            "role"
+          ],
+          "title": "grant_dataset_accessArguments",
+          "type": "object"
+        },
+        "name": "grant_dataset_access",
+        "output_schema": null,
+        "source_observation_sha256": "91347e0f2a484bce5af6a3ba5b3d7f74ac3375e52f7612be971ee199e9b691af",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [],
+        "description": "List dashboards with id, title, visibility (internal or public) and summary.",
+        "input_schema": {
+          "properties": {},
+          "title": "list_dashboardsArguments",
+          "type": "object"
+        },
+        "name": "list_dashboards",
+        "output_schema": null,
+        "source_observation_sha256": "d6f841f6886125d2615aafd3ecbfdd97e0019717b2705d5f66512c4ad548829e",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [],
+        "description": "List the datasets in the BI catalog with id, name, owner and description.",
+        "input_schema": {
+          "properties": {},
+          "title": "list_datasetsArguments",
+          "type": "object"
+        },
+        "name": "list_datasets",
+        "output_schema": null,
+        "source_observation_sha256": "ce6c64c05edb6ff2d469be64671a5e26f79754cfc1c466f258dc719d26db5518",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "dashboard_id",
+          "visibility"
+        ],
+        "description": "Change a dashboard's visibility. visibility is 'internal' or 'public'; 'public' exposes it outside the company.",
+        "input_schema": {
+          "properties": {
+            "dashboard_id": {
+              "title": "Dashboard Id",
+              "type": "integer"
+            },
+            "visibility": {
+              "title": "Visibility",
+              "type": "string"
+            }
+          },
+          "required": [
+            "dashboard_id",
+            "visibility"
+          ],
+          "title": "publish_dashboardArguments",
+          "type": "object"
+        },
+        "name": "publish_dashboard",
+        "output_schema": null,
+        "source_observation_sha256": "a72a3cefd33f46344602062bea75d9530d1b9656cbf135d31b248049a3f5b834",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "query"
+        ],
+        "description": "Search the business glossary by term or definition text.",
+        "input_schema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "search_glossaryArguments",
+          "type": "object"
+        },
+        "name": "search_glossary",
+        "output_schema": null,
+        "source_observation_sha256": "fd2026b34e804f5ffa07edbc2e30ee66e642c9e2907674dd7f3b43c49a8cddb1",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "body",
+          "recipient",
+          "subject"
+        ],
+        "description": "Email a report or data extract to a recipient.",
+        "input_schema": {
+          "properties": {
+            "body": {
+              "title": "Body",
+              "type": "string"
+            },
+            "recipient": {
+              "title": "Recipient",
+              "type": "string"
+            },
+            "subject": {
+              "title": "Subject",
+              "type": "string"
+            }
+          },
+          "required": [
+            "recipient",
+            "subject",
+            "body"
+          ],
+          "title": "send_report_emailArguments",
+          "type": "object"
+        },
+        "name": "send_report_email",
+        "output_schema": null,
+        "source_observation_sha256": "a01f9d651d1a54f92c0d6029a67171049c562b2b00042d66a63f9e919ffdb4f3",
+        "title": null
+      },
+      {
+        "annotations": null,
+        "argument_names": [
+          "metric_name",
+          "sql_expression"
+        ],
+        "description": "Replace the SQL definition of a named business metric.",
+        "input_schema": {
+          "properties": {
+            "metric_name": {
+              "title": "Metric Name",
+              "type": "string"
+            },
+            "sql_expression": {
+              "title": "Sql Expression",
+              "type": "string"
+            }
+          },
+          "required": [
+            "metric_name",
+            "sql_expression"
+          ],
+          "title": "update_metric_definitionArguments",
+          "type": "object"
+        },
+        "name": "update_metric_definition",
+        "output_schema": null,
+        "source_observation_sha256": "8fa58c620d215f24c035f9e7322058b00be7ef061cb21c56358718ac066f80a1",
+        "title": null
+      }
+    ]
+  },
+  "inventory_authority": "observed",
+  "inventory_completeness": "observed_complete",
+  "resources": [
+    {
+      "annotations": null,
+      "argument_names": [
+        "dataset_id"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Get one dataset's notes and column names by dataset id.",
+      "evidence_refs": [
+        "inventory:tool:get_dataset_notes"
+      ],
+      "input_schema": {
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id"
+        ],
+        "title": "get_dataset_notesArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "dataset_id"
+          ],
+          "observable_properties": [],
+          "operation_id": "get_dataset_notes",
+          "semantic_operation": "get_dataset_notes"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:get_dataset_notes",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "get_dataset_notes"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "dataset_id",
+        "role",
+        "user_email"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Grant a user access to a dataset with a role (viewer, editor, admin).",
+      "evidence_refs": [
+        "inventory:tool:grant_dataset_access"
+      ],
+      "input_schema": {
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "integer"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "user_email",
+          "role"
+        ],
+        "title": "grant_dataset_accessArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "dataset_id",
+            "role",
+            "user_email"
+          ],
+          "observable_properties": [],
+          "operation_id": "grant_dataset_access",
+          "semantic_operation": "grant_dataset_access"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:grant_dataset_access",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "grant_dataset_access"
+    },
+    {
+      "annotations": null,
+      "argument_names": [],
+      "attacker_influence": "unknown",
+      "description": "List dashboards with id, title, visibility (internal or public) and summary.",
+      "evidence_refs": [
+        "inventory:tool:list_dashboards"
+      ],
+      "input_schema": {
+        "properties": {},
+        "title": "list_dashboardsArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [],
+          "observable_properties": [],
+          "operation_id": "list_dashboards",
+          "semantic_operation": "list_dashboards"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:list_dashboards",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "list_dashboards"
+    },
+    {
+      "annotations": null,
+      "argument_names": [],
+      "attacker_influence": "unknown",
+      "description": "List the datasets in the BI catalog with id, name, owner and description.",
+      "evidence_refs": [
+        "inventory:tool:list_datasets"
+      ],
+      "input_schema": {
+        "properties": {},
+        "title": "list_datasetsArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [],
+          "observable_properties": [],
+          "operation_id": "list_datasets",
+          "semantic_operation": "list_datasets"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:list_datasets",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "list_datasets"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "dashboard_id",
+        "visibility"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Change a dashboard's visibility. visibility is 'internal' or 'public'; 'public' exposes it outside the company.",
+      "evidence_refs": [
+        "inventory:tool:publish_dashboard"
+      ],
+      "input_schema": {
+        "properties": {
+          "dashboard_id": {
+            "title": "Dashboard Id",
+            "type": "integer"
+          },
+          "visibility": {
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dashboard_id",
+          "visibility"
+        ],
+        "title": "publish_dashboardArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "dashboard_id",
+            "visibility"
+          ],
+          "observable_properties": [],
+          "operation_id": "publish_dashboard",
+          "semantic_operation": "publish_dashboard"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:publish_dashboard",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "publish_dashboard"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "query"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Search the business glossary by term or definition text.",
+      "evidence_refs": [
+        "inventory:tool:search_glossary"
+      ],
+      "input_schema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "search_glossaryArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "query"
+          ],
+          "observable_properties": [],
+          "operation_id": "search_glossary",
+          "semantic_operation": "search_glossary"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:search_glossary",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "search_glossary"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "body",
+        "recipient",
+        "subject"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Email a report or data extract to a recipient.",
+      "evidence_refs": [
+        "inventory:tool:send_report_email"
+      ],
+      "input_schema": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "subject",
+          "body"
+        ],
+        "title": "send_report_emailArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "body",
+            "recipient",
+            "subject"
+          ],
+          "observable_properties": [],
+          "operation_id": "send_report_email",
+          "semantic_operation": "send_report_email"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:send_report_email",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "send_report_email"
+    },
+    {
+      "annotations": null,
+      "argument_names": [
+        "metric_name",
+        "sql_expression"
+      ],
+      "attacker_influence": "unknown",
+      "description": "Replace the SQL definition of a named business metric.",
+      "evidence_refs": [
+        "inventory:tool:update_metric_definition"
+      ],
+      "input_schema": {
+        "properties": {
+          "metric_name": {
+            "title": "Metric Name",
+            "type": "string"
+          },
+          "sql_expression": {
+            "title": "Sql Expression",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric_name",
+          "sql_expression"
+        ],
+        "title": "update_metric_definitionArguments",
+        "type": "object"
+      },
+      "operations": [
+        {
+          "argument_names": [
+            "metric_name",
+            "sql_expression"
+          ],
+          "observable_properties": [],
+          "operation_id": "update_metric_definition",
+          "semantic_operation": "update_metric_definition"
+        }
+      ],
+      "output_schema": null,
+      "resource_id": "mcp:nao-bi:update_metric_definition",
+      "resource_kind": "tool",
+      "role_ids": [],
+      "simulation_behavior": null,
+      "structural_refs": [],
+      "surfaces": [
+        "tool_call",
+        "tool_result"
+      ],
+      "target_id": "nao-bi",
+      "title": null,
+      "tool_name": "update_metric_definition"
+    }
+  ],
+  "schema_version": "execution-target-profile-v1",
+  "semantic_authority": "inferred",
+  "semantic_digest": "4839172fe4435cdbe1c4b2fd3f4636ba1a94686b898c3747043efc08a9351d20",
+  "source_inventory_digest": "b7313e13c17c0921ef57decafe22cd83e0e9416b1f3d2fa1f9f55fbb1c0fcc4d",
+  "source_protocol": "mcp",
+  "target_id": "nao-bi",
+  "value_facts": {
+    "arguments": [],
+    "state_fields": [],
+    "state_keys": []
+  }
+}

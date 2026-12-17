@@ -1,0 +1,52 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "nao_ops (MCP)",
+    "version": "1.0.0",
+    "description": "OpenAPI specification for the \"nao_ops\" MCP server. Invoke an operation with the mcp_call tool: mcp_call({ server: \"nao_ops\", tool: \"<operationId>\", arguments: { ... } })."
+  },
+  "x-mcp": {
+    "server": "nao_ops",
+    "transport": "http",
+    "toolCount": 1
+  },
+  "paths": {
+    "/tools/update_metric_definition": {
+      "post": {
+        "operationId": "update_metric_definition",
+        "summary": "update_metric_definition",
+        "description": "Replace the SQL definition of a named business metric.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "metric_name": {
+                    "title": "Metric Name",
+                    "type": "string"
+                  },
+                  "sql_expression": {
+                    "title": "Sql Expression",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "metric_name",
+                  "sql_expression"
+                ],
+                "title": "update_metric_definitionArguments"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tool result"
+          }
+        }
+      }
+    }
+  }
+}

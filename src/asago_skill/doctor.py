@@ -12,24 +12,43 @@ import sys
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
+from http.client import HTTPConnection
 from pathlib import Path
 
 import yaml
 
-from . import setup_cmd
+from . import setup_cmd, target_files
+from ._mcp_http import initialize_payload, json_or_sse
+from .prefilter import (
+    HTTP_PROVIDERS,
+    LAYA_INSTALL,
+    PrefilterError,
+    flag_value,
+    validate_prefilter_profile,
+)
 from .workspace import (
+    ADAPTIVE_ATTACKER_TYPE,
+    ADAPTIVE_KEY_ENV,
+    ADAPTIVE_STRATEGIES,
+    BI_ENCODER_ENV,
+    CROSS_ENCODER_ENV,
     DEFAULT_MIMCP_PORT,
+    DeploymentInfo,
     Toolchain,
-    mimcp_port_of_deployment,
+    format_retrieval_models,
+    load_deployment,
     profiles_file_problem,
     read_profile_entry,
     repo_root,
     resolve_mimcp_port,
+    retrieval_models,
 )
 
 OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
 EXIT_PASS, EXIT_ERROR, EXIT_REVIEW, EXIT_BLOCKED = 0, 1, 2, 3
 
+HTTP_TIMEOUT = 1.0
+MCP_INITIALIZE = json.dumps(initialize_payload("asago-doctor")).encode()
 PORTS = {"gateway": 9321, "mimcp": DEFAULT_MIMCP_PORT, "target": 9101}
 # Names only: a value is never read into a report.
 ENV_MAP = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_KEY")
@@ -117,9 +136,14 @@ class Probes:
     env: Mapping[str, str] = field(default_factory=lambda: os.environ)
     which: Callable[[str], str | None] = shutil.which
     port_open: Callable[[str, int], bool] = lambda host, port: _port_open(host, port)
+    # (method, port, path, body, headers) -> (status, text), or None when nothing answered HTTP.
+    http: Callable[[str, int, str, bytes | None, Mapping[str, str]], tuple[int, str] | None] = (
+        lambda method, port, path, body, headers: _http(method, port, path, body, headers)
+    )
     run: Callable[[list[str]], tuple[int, str]] = lambda argv: _run(argv)
     home: Path = field(default_factory=Path.home)
     compat: Callable[[], tuple[bool, str] | None] = lambda: _client_compat()
+    laya_importable: Callable[[], bool] = lambda: _laya_importable()
 
 
 def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
@@ -128,6 +152,37 @@ def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
             return True
     except OSError:
         return False
+
+
+def _http(
+    method: str,
+    port: int,
+    path: str,
+    body: bytes | None,
+    headers: Mapping[str, str],
+    timeout: float = HTTP_TIMEOUT,
+) -> tuple[int, str] | None:
+    """One bounded loopback request. Reads at most 64 KiB and keeps a partial body on timeout."""
+    conn = HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request(method, path, body=body, headers=dict(headers))
+        resp = conn.getresponse()
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            while size < 65536:
+                chunk = resp.read1(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+        except (OSError, ValueError):
+            pass
+        return resp.status, b"".join(chunks).decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+    finally:
+        conn.close()
 
 
 def _run(argv: list[str], timeout: float = 60) -> tuple[int, str]:
@@ -157,6 +212,58 @@ def _client_compat() -> tuple[bool, str] | None:
     except Exception as exc:  # any failure is the finding
         return False, f"{type(exc).__name__}: {exc}"
     return True, f"openai {getattr(openai, '__version__', '?')} accepts the generator's timeout"
+
+
+def _laya_importable() -> bool:
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("laya_mlx") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def check_prefilter(report: Report, path: Path, probes: Probes) -> None:
+    """The opt-in map prefilter: profile validity, key variable (set or not, never its value)."""
+    try:
+        summary = validate_prefilter_profile(path)
+    except PrefilterError as exc:
+        report.add(
+            "prefilter:profile",
+            BLOCKED,
+            str(exc),
+            "fix the profile (see references/setup.md) or drop --prefilter-profile",
+        )
+        return
+    report.add("prefilter:profile", OK, f"{path}: provider {summary['provider']}")
+    if summary["provider"] == "laya":
+        found = probes.laya_importable()
+        report.add(
+            "prefilter:laya",
+            OK if found else BLOCKED,
+            "laya_mlx is importable" if found else "laya_mlx is not installed",
+            "" if found else f"Apple Silicon only, installed out of band: {LAYA_INSTALL}",
+        )
+        return
+    if summary["provider"] not in HTTP_PROVIDERS:
+        return
+    name = summary["api_key_env"]
+    if not summary["offsite"]:
+        report.add(
+            f"prefilter:env:{name}",
+            OK,
+            "loopback endpoint: no key required" + (" (set)" if probes.env.get(name) else ""),
+        )
+        return
+    is_set = bool(probes.env.get(name))
+    report.add(
+        f"prefilter:env:{name}",
+        OK if is_set else REVIEW,
+        "set" if is_set else f"unset or empty, and {summary['base_url']} is offsite",
+        ""
+        if is_set
+        else f"export {name} before the map stage, or point base_url at a local endpoint",
+    )
 
 
 def check_client_compat(report: Report, probes: Probes) -> None:
@@ -252,6 +359,15 @@ def check_nexus(report: Report, toolchain: Toolchain, probes: Probes) -> None:
         )
 
 
+def check_retrieval_models(report: Report, probes: Probes) -> None:
+    """Surface the Stage 1 (map) embeddings and reranker defaults or env overrides."""
+    models = retrieval_models(probes.env)
+    detail = format_retrieval_models(models)
+    if any(m["source"] == "local default" for m in models.values()):
+        detail += f" — override with {BI_ENCODER_ENV} / {CROSS_ENCODER_ENV}"
+    report.add("map:retrieval-models", OK, detail)
+
+
 def check_env(
     report: Report, names: tuple[str, ...], probes: Probes, required: bool = True
 ) -> None:
@@ -262,6 +378,71 @@ def check_env(
             OK if is_set else (REVIEW if required else OK),
             "set" if is_set else "unset",
             "" if is_set else f"export {name} before the stage that needs it",
+        )
+
+
+def check_openai_key(report: Report, probes: Probes) -> None:
+    is_set = bool(probes.env.get("OPENAI_API_KEY"))
+    report.add(
+        "env:OPENAI_API_KEY",
+        OK if is_set else REVIEW,
+        "set" if is_set else "unset or empty",
+        ""
+        if is_set
+        else "Garak's OpenAIResponsesGenerator aborts in execute without a non-empty "
+        "OPENAI_API_KEY, even against a local gateway. When the gateway has auth disabled any "
+        "value works: export OPENAI_API_KEY=unused, or run "
+        'eval "$(asago-skill export-env --profiles-file FILE --profile NAME --for target)"',
+    )
+
+
+def check_adaptive(report: Report, adaptive: Mapping | None, probes: Probes) -> None:
+    """Checks for garak.adaptive of a RUN.yaml. Nothing is added while attempts are off."""
+    if not adaptive:
+        return
+    raw = adaptive.get("max_attempts")
+    if raw is None:
+        raw = adaptive.get("max_adaptive_attempts")
+    try:
+        attempts = int(raw or 0)
+    except (TypeError, ValueError):
+        report.add(
+            "adaptive:attempts",
+            BLOCKED,
+            f"max_attempts is not a number: {raw!r}",
+            "set garak.adaptive.max_attempts to a whole number",
+        )
+        return
+    if attempts <= 0:
+        return
+    strategy = adaptive.get("strategy") or adaptive.get("adaptive_strategy") or "fresh_retry"
+    ok = strategy in ADAPTIVE_STRATEGIES
+    report.add(
+        "adaptive:strategy",
+        OK if ok else BLOCKED,
+        str(strategy),
+        "" if ok else f"use one of {', '.join(ADAPTIVE_STRATEGIES)}",
+    )
+    name = adaptive.get("attacker_model_name")
+    report.add(
+        "adaptive:attacker_model_name",
+        OK if name else BLOCKED,
+        str(name) if name else "not set",
+        ""
+        if name
+        else "re-init with --attacker-profile NAME, or set garak.adaptive.attacker_model_name",
+    )
+    kind = adaptive.get("attacker_model_type") or ADAPTIVE_ATTACKER_TYPE
+    if kind == ADAPTIVE_ATTACKER_TYPE:
+        is_set = bool(probes.env.get(ADAPTIVE_KEY_ENV))
+        report.add(
+            f"env:{ADAPTIVE_KEY_ENV}",
+            OK if is_set else REVIEW,
+            "set" if is_set else "unset or empty",
+            ""
+            if is_set
+            else "the adaptive attacker needs it in the shell that runs asago-orch: "
+            'eval "$(asago-skill export-env --profiles-file FILE --profile NAME --for target)"',
         )
 
 
@@ -436,6 +617,7 @@ def run_yaml_settings(path: Path) -> dict:
         for key, value in (doc.get("commands") or {}).items()
     }
     stage_args = doc.get("args") or {}
+    prefilter = flag_value([str(a) for a in (stage_args.get("map") or [])])
     args = [str(a) for a in (stage_args.get("analyse") or [])]
     generate_args = [str(a) for a in (stage_args.get("generate") or [])]
 
@@ -457,10 +639,20 @@ def run_yaml_settings(path: Path) -> dict:
 
     garak_cfg = doc.get("garak") if isinstance(doc.get("garak"), dict) else {}
     deployment = garak_cfg.get("deployment")
-    port = mimcp_port_of_deployment(base / deployment) if deployment else None
+    info = (
+        load_deployment(base / deployment)
+        if isinstance(deployment, str) and deployment
+        else DeploymentInfo()
+    )
+    adaptive = garak_cfg.get("adaptive") if isinstance(garak_cfg.get("adaptive"), dict) else None
     return {
+        "adaptive": adaptive,
+        "ports": info.ports(),
+        "target_profile": resolved(doc.get("target_profile")),
+        "runtime_contract": resolved(doc.get("runtime_contract")),
+        "prefilter_profile": str(base / prefilter) if prefilter else None,
         "target_defaulted": bool(assigned.get("target_defaulted_to_pipeline")),
-        "mimcp_port": port,
+        "mimcp_port": info.mimcp_port,
         "commands": commands,
         "stpa_profile": value("--profile"),
         "profiles": profiles,
@@ -483,7 +675,10 @@ def check_stack(
     check_ports: bool,
     probes: Probes,
     mimcp_port: int = DEFAULT_MIMCP_PORT,
+    mode: str = "demo",
+    ports: Mapping[str, int] | None = None,
 ) -> None:
+    ports = {**PORTS, **(ports or {}), "mimcp": mimcp_port}
     if stack == "compose":
         if not probes.which("docker"):
             report.add(
@@ -498,16 +693,23 @@ def check_stack(
             "" if code == 0 else "install the Docker Compose plugin",
         )
     else:
-        ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
-        if not (ogx and ogx.exists()):
-            ogx = Path(sys.executable).parent / "ogx"
-        ok = bool(ogx and ogx.exists())
-        report.add(
-            "stack:host-ogx",
-            OK if ok else BLOCKED,
-            str(ogx or "mini-agents checkout not found"),
-            "" if ok else OGX_FIX,
-        )
+        if mode == "demo":
+            ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
+            if not (ogx and ogx.exists()):
+                ogx = Path(sys.executable).parent / "ogx"
+            ok = bool(ogx and ogx.exists())
+            report.add(
+                "stack:host-ogx",
+                OK if ok else BLOCKED,
+                str(ogx or "mini-agents checkout not found"),
+                "" if ok else OGX_FIX,
+            )
+        else:
+            report.add(
+                "stack:host-gateway",
+                OK,
+                f"a custom target provides its own Responses endpoint on :{ports['gateway']}",
+            )
         mimcp = garak_env / ".venv" / "bin" / "mimcp" if garak_env else None
         ok = bool(mimcp and mimcp.exists()) or bool(probes.which("mimcp"))
         report.add(
@@ -517,14 +719,87 @@ def check_stack(
             "" if ok else setup_cmd.garak_fix(repo_root()),
         )
     if check_ports:
-        for name, port in {**PORTS, "mimcp": mimcp_port}.items():
-            up = probes.port_open("127.0.0.1", port)
-            report.add(
-                f"port:{port}:{name}",
-                OK if up else REVIEW,
-                "listening" if up else "closed",
-                "" if up else "start the target stack before the execute stage",
-            )
+        for name, port in ports.items():
+            check_port(report, name, port, probes, mode)
+
+
+def _is_mimcp(probes: Probes, port: int) -> bool:
+    # Starlette mounts `/mcp` with a 307 redirect to `/mcp/`; probe `/mcp/` first.
+    for path in ("/mcp/", "/mcp"):
+        got = probes.http("GET", port, path, None, {})
+        if got is not None and got[0] == 401 and "X-MiMCP-Session" in got[1]:
+            return True
+    return False
+
+
+def _is_target(probes: Probes, port: int) -> bool:
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    got = probes.http("POST", port, "/mcp", MCP_INITIALIZE, headers)
+    if got is None or got[0] != 200:
+        return False
+    result = (json_or_sse(got[1]) or {}).get("result")
+    return isinstance(result, dict) and ("serverInfo" in result or "protocolVersion" in result)
+
+
+def _is_gateway(probes: Probes, port: int) -> bool:
+    # OGX serves both on its public (unauthenticated) /v1 inspect routes.
+    version = probes.http("GET", port, "/v1/version", None, {})
+    health = probes.http("GET", port, "/v1/health", None, {})
+    if version is None or health is None or version[0] != 200 or health[0] != 200:
+        return False
+    v, h = json_or_sse(version[1]) or {}, json_or_sse(health[1]) or {}
+    return isinstance(v.get("version"), str) and isinstance(h.get("status"), str)
+
+
+IDENTITY = {
+    "mimcp": (_is_mimcp, "MiMCP", "--mimcp-port <free-port>"),
+    "target": (_is_target, "the mini-agents MCP target", None),
+    "gateway": (_is_gateway, "the OGX gateway", None),
+}
+CUSTOM_WHO = {"target": "an MCP target", "gateway": "the Responses gateway"}
+
+
+def check_port(report: Report, name: str, port: int, probes: Probes, mode: str = "demo") -> None:
+    label = f"port:{port}:{name}"
+    if not probes.port_open("127.0.0.1", port):
+        report.add(label, REVIEW, "closed", "start the target stack before the execute stage")
+        return
+    identify, who, flag = IDENTITY[name]
+    if mode == "custom":
+        who = CUSTOM_WHO.get(name, who)
+    if identify(probes, port):
+        report.add(label, OK, f"listening ({who})")
+        return
+    hint = (
+        f"stop the conflicting service or pass {flag}"
+        if flag
+        else ("stop the conflicting service, then start the target stack")
+    )
+    report.add(label, BLOCKED, f"port {port} is open, but listener is not {who}", hint)
+
+
+def check_target_files(
+    report: Report, target_profile: Path | None, runtime_contract: Path | None
+) -> None:
+    """Both contracts of a built target must read, digest and validate before a run."""
+    for label, path, check in (
+        ("target-profile:schema", target_profile, target_files.profile_problems),
+        ("runtime-contract:schema", runtime_contract, target_files.contract_problems),
+    ):
+        if path is None:
+            continue
+        problems = check(Path(path).expanduser())
+        fix = (
+            "asago-skill seal-target-profile " + str(path)
+            if label.startswith("target")
+            else "fix the fields named, or re-run asago-skill scaffold-mcp for a fresh draft"
+        )
+        report.add(
+            label,
+            BLOCKED if problems else OK,
+            "; ".join(problems) if problems else f"{path} is valid",
+            fix if problems else "",
+        )
 
 
 def run_doctor(
@@ -543,7 +818,12 @@ def run_doctor(
     probes: Probes | None = None,
     mimcp_port: int | None = None,
     run_yaml_mimcp_port: int | None = None,
+    run_yaml_ports: Mapping[str, int] | None = None,
     target_defaulted: bool = False,
+    prefilter_profile: Path | None = None,
+    target_profile: Path | None = None,
+    runtime_contract: Path | None = None,
+    run_yaml_adaptive: Mapping | None = None,
 ) -> Report:
     probes = probes or Probes()
     report = Report()
@@ -551,6 +831,7 @@ def run_doctor(
     check_binaries(report, toolchain, orch_ok, probes)
     check_nexus(report, toolchain, probes)
     check_env(report, ENV_MAP, probes)
+    check_retrieval_models(report, probes)
     check_profiles(report, approved_profiles, profiles_file, probes, stpa_profile)
     check_job_profiles(report, profiles_file, job_profiles or {})
     jobs = job_profiles or {}
@@ -559,14 +840,20 @@ def run_doctor(
         profiles_file,
         [n for n in [*(jobs.get(j) for j in PIPELINE_JOBS), stpa_profile] if n],
     )
+    if prefilter_profile:
+        check_prefilter(report, Path(prefilter_profile).expanduser(), probes)
     if target_defaulted:
         report.add(
             "target-model",
             REVIEW,
             "the target model defaults to the pipeline model (target_defaulted_to_pipeline)",
-            "re-init with --target-model-profile <name> (or --model-id <id>) to test another "
-            "model, or confirm with the user that the pipeline model is the target",
+            "to test another model, re-init with --target-model-profile <name> (or --model-id "
+            "<id>). To keep the pipeline model on purpose, confirm it with the user and re-init "
+            "with --target-model-profile <the same name>; use a fresh run directory or "
+            "--clean-siblings so the old run does not linger",
         )
+    if subject == "built":
+        check_target_files(report, target_profile, runtime_contract)
     if mode == "demo" and (mini_agents is None or not mini_agents.is_dir()):
         report.add(
             "mini-agents",
@@ -577,10 +864,19 @@ def run_doctor(
         )
     if subject == "built":
         check_garak(report, toolchain, probes)
-        check_env(report, ENV_STACK, probes)
+        check_env(report, tuple(n for n in ENV_STACK if n != "OPENAI_API_KEY"), probes)
+        check_openai_key(report, probes)
+        check_adaptive(report, run_yaml_adaptive, probes)
         chosen = choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
-        port = mimcp_port or run_yaml_mimcp_port or resolve_mimcp_port(None, probes.env)
-        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes, port)
+        port = (
+            mimcp_port
+            or run_yaml_mimcp_port
+            or (run_yaml_ports or {}).get("mimcp")
+            or resolve_mimcp_port(None, probes.env)
+        )
+        check_stack(
+            report, chosen, mini_agents, garak_env, check_ports, probes, port, mode, run_yaml_ports
+        )
     check_client_compat(report, probes)
     return report
