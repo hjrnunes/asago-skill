@@ -656,7 +656,8 @@ def test_eval_run_wires_distinct_map_and_target_models(home, tmp_path, monkeypat
     assert seen["env"]["POLICY_MAPPER_MODEL"] == "model-o"
     assert seen["env"]["POLICY_MAPPER_API_KEY"] == FILE_SECRETS[0]
     assert not any(k.startswith("ASAGO_EVAL") for k in seen["env"])
-    assert "OPENAI_API_KEY" not in seen["env"]  # target variables go to the stack only
+    # target variables go to the stack only; the local execute default is a placeholder
+    assert seen["env"].get("OPENAI_API_KEY", "unused") == "unused"
     run_yaml = tmp_path / "runs/t-miniinstalments-unsafe/RUN.yaml"
     cfg = yaml.safe_load(run_yaml.read_text())
     assert cfg["args"]["analyse"][:2] == ["--profile", "fam-b-big"]

@@ -15,7 +15,7 @@ import typer
 
 from asago_eval import blind_runner as br
 from asago_eval.host_stack import host_stack, service_commands
-from asago_eval.paired import run_paired
+from asago_eval.paired import run_paired, with_local_openai_key
 from asago_eval.render import compare, render_compare_md, write_score
 from asago_eval.scorecard import DOMAINS, headline, infer_domain_variant, score_run
 from asago_skill import profiles as skill_profiles
@@ -484,7 +484,9 @@ def run(
             }
             if not host and ws is not None:
                 br.launch(br.compose_command(ws), rd, extra={**extra, **target_env})
-            code = br.run_blind(br.orch_command(orch_cmd, ws), rd, cfg, extra=map_env)
+            code = br.run_blind(
+                br.orch_command(orch_cmd, ws), rd, cfg, extra=with_local_openai_key(map_env)
+            )
             entry: dict[str, Any] = {
                 "domain": dom,
                 "variant": var,

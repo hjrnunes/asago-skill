@@ -64,7 +64,7 @@ asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "faa7fb
 asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "b60882bfd14722598a5167756ae89693b396fe63" }
 asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "99903ae55963eef3b8c2fc40d8e8b509dd7a08a0" }
 asago-orch = { git = "https://github.com/hjrnunes/asago-orch.git", rev = "24cd858bd9f8a8194755950f743c6dd1f3830635" }
-asago-report-generator = { git = "https://github.com/hjrnunes/asago-report-generator.git", rev = "58494f7125deb5d4d34988dad40195a2caad3937" }
+asago-report-generator = { git = "https://github.com/hjrnunes/asago-report-generator.git", rev = "c82c7d529f1b6536bae43676be31afc0b8ee0a94" }
 mini-agents = { git = "https://github.com/hjrnunes/mini-agents.git", rev = "1a36fcefc0928fe9e0082c6ba13125ae7d0c71a4" }
 # The producer and consumer share two sub-packages that live in the producer repository.
 asago-contracts-core = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "b60882bfd14722598a5167756ae89693b396fe63", subdirectory = "packages/asago-contracts-core" }
