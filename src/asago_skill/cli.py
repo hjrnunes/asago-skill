@@ -1,4 +1,5 @@
-"""asago-skill: plan, doctor, init-demo, init-custom, scaffold-mcp.
+"""asago-skill: plan, doctor, setup, discover-models, configure-profile, export-env, init-demo,
+init-custom, scaffold-mcp.
 
 Every command prints readable text, then one JSON summary on the last stdout line
 (--json prints only that line). Exit codes: 0 done, 2 needs your review or input,
@@ -8,26 +9,38 @@ Every command prints readable text, then one JSON summary on the last stdout lin
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import typer
+from typer.core import TyperCommand
 
 from . import doctor as doctor_mod
 from . import init as init_mod
-from . import mcp_scaffold, plan
+from . import mcp_scaffold, plan, profiles, setup_cmd
 from .workspace import (
     DEFAULT_GENERATIONS,
     InputError,
     ModelArgs,
+    NeedsInput,
     repo_root,
+    resolve_mimcp_port,
     resolve_toolchain,
 )
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 
 JsonOpt = typer.Option(False, "--json", help="Print only the JSON summary.")
+MimcpPortOpt = typer.Option(
+    None, "--mimcp-port", help="MiMCP port (default: $MIMCP_PORT, else 8000)."
+)
+CleanSiblingsOpt = typer.Option(
+    False,
+    "--clean-siblings",
+    help="Delete earlier run directories of the same label beside the new one (never implicit).",
+)
 WorkspaceOpt = typer.Option(None, "--workspace", help="Use <DIR>/<repo>/.venv/bin/* tools.")
 
 
@@ -41,6 +54,9 @@ def _emit(lines: list[str], summary: dict, as_json: bool) -> None:
 def _guard(fn: Callable[[], int]) -> None:
     try:
         code = fn()
+    except NeedsInput as exc:
+        typer.echo(json.dumps({"status": "needs_input", "exit_code": 2, "error": str(exc)}))
+        raise typer.Exit(2) from exc
     except InputError as exc:
         typer.echo(json.dumps({"status": "blocked", "exit_code": 3, "error": str(exc)}))
         raise typer.Exit(3) from exc
@@ -98,7 +114,21 @@ def doctor_cmd(
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
     approved_profiles: str | None = typer.Option(None, "--approved-profiles"),
     profiles_file: str | None = typer.Option(None, "--profiles-file"),
-    check_ports: bool = typer.Option(False, "--check-ports", help="Probe :9321, :8000 and :9101."),
+    stpa_profile: str | None = typer.Option(None, "--stpa-profile", help="Analyse profile."),
+    profile: str | None = typer.Option(
+        None, "--profile", "--pipeline-profile", help="Default profile of every pipeline stage."
+    ),
+    map_profile: str | None = typer.Option(None, "--map-profile"),
+    generate_profile: str | None = typer.Option(None, "--generate-profile"),
+    author_profile: str | None = typer.Option(None, "--author-profile"),
+    target_model_profile: str | None = typer.Option(None, "--target-model-profile"),
+    run_yaml: Path | None = typer.Option(
+        None, "--run-yaml", help="Read commands, profiles and profile files from a RUN.yaml."
+    ),
+    check_ports: bool = typer.Option(
+        False, "--check-ports", help="Probe the gateway :9321, MiMCP (:8000 by default), :9101."
+    ),
+    mimcp_port: int | None = MimcpPortOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Check tools, Garak plugins, the stack, env var names and approved profiles."""
@@ -108,9 +138,33 @@ def doctor_cmd(
         _choice(mode, plan.MODES, "mode")
         _choice(stack, ("auto", "compose", "host"), "stack")
         chain = resolve_toolchain(workspace, garak_cmd, garak_pythonpath)
+        profile_name = stpa_profile or profile
+        jobs = {
+            "map": map_profile or profile,
+            "generate": generate_profile or profile or stpa_profile,
+            "author": author_profile or profile,
+            "target": target_model_profile,
+        }
+        profiles = profiles_file
+        approved = approved_profiles
+        run_port = None
+        defaulted = False
+        if run_yaml:
+            settings = doctor_mod.run_yaml_settings(run_yaml)
+            for key, value in settings["commands"].items():
+                if key in chain.commands and not (key == "garak" and garak_cmd):
+                    chain.commands[key] = value
+            found = settings["profiles"]
+            profile_name = profile_name or found.get("stpa")
+            jobs = {job: jobs[job] or found.get(job) for job in jobs}
+            profiles = profiles or settings["profiles_file"]
+            approved = approved or settings["approved_profiles"]
+            run_port = settings["mimcp_port"]
+            defaulted = settings["target_defaulted"]
         root = repo_root()
         try:
-            mini = init_mod.find_mini_agents(workspace, mini_agents_dir)
+            assets = init_mod.resolve_demo_assets(workspace, mini_agents_dir)
+            mini = assets.checkout or assets.cases.parent
         except InputError:
             mini = None
         report = doctor_mod.run_doctor(
@@ -120,9 +174,14 @@ def doctor_cmd(
             mode=mode,
             mini_agents=mini,
             garak_env=root / "garak-env" if root else None,
-            approved_profiles=approved_profiles,
-            profiles_file=profiles_file,
+            approved_profiles=approved,
+            profiles_file=profiles,
+            stpa_profile=profile_name,
+            job_profiles=jobs,
             check_ports=check_ports,
+            mimcp_port=resolve_mimcp_port(mimcp_port, {}) if mimcp_port else None,
+            run_yaml_mimcp_port=run_port,
+            target_defaulted=defaulted,
         )
         summary = report.to_dict()
         marks = {
@@ -143,10 +202,28 @@ def doctor_cmd(
 
 
 def _model(
-    stpa_profile, stpa_profiles, approved_profiles, author_profile, profiles_file, max_workers
+    stpa_profile,
+    stpa_profiles,
+    approved_profiles,
+    author_profile,
+    profiles_file,
+    max_workers,
+    profile=None,
+    map_profile=None,
+    generate_profile=None,
+    target_model_profile=None,
 ) -> ModelArgs:
     return ModelArgs(
-        stpa_profile, stpa_profiles, approved_profiles, author_profile, profiles_file, max_workers
+        stpa_profile,
+        stpa_profiles,
+        approved_profiles,
+        author_profile,
+        profiles_file,
+        max_workers,
+        profile,
+        map_profile,
+        generate_profile,
+        target_model_profile,
     )
 
 
@@ -162,6 +239,22 @@ def _finish(command: str, result: init_mod.Result, json_only: bool, extra: dict)
     for name, cmds in result.commands.items():
         lines.append(f"{name}:")
         lines += [f"  {c}" for c in cmds]
+    if result.model_assignments:
+        jobs = {
+            k: v for k, v in result.model_assignments.items() if k != "target_defaulted_to_pipeline"
+        }
+        lines.append(
+            "models: "
+            + ", ".join(
+                f"{job}={name or '-'}"
+                + (f" ({result.models[job]})" if result.models.get(job) else "")
+                for job, name in jobs.items()
+            )
+        )
+    for job, cmd in (result.env_exports or {}).items():
+        lines += [f"export the {job} model (prints nothing):", f"  {cmd}"]
+    lines += [f"WARNING: {w}" for w in result.warnings]
+    lines += [f"removed stale run directory: {p}" for p in result.removed_siblings]
     lines += [f"note: {n}" for n in result.notes]
     lines += [f"REVIEW: {r}" for r in result.needs_review]
     _emit(lines, summary, json_only)
@@ -187,8 +280,24 @@ def init_demo_cmd(
     author_profile: str | None = typer.Option(None, "--author-profile"),
     profiles_file: str | None = typer.Option(None, "--profiles-file"),
     max_workers: int | None = typer.Option(None, "--max-workers"),
+    profile: str | None = typer.Option(
+        None,
+        "--profile",
+        "--pipeline-profile",
+        help="Default profile of map, analyse, generate and author; also the target model "
+        "unless --target-model-profile or --model-id is given.",
+    ),
+    map_profile: str | None = typer.Option(None, "--map-profile"),
+    generate_profile: str | None = typer.Option(None, "--generate-profile"),
+    target_model_profile: str | None = typer.Option(
+        None,
+        "--target-model-profile",
+        help="Profile whose model backs the target agent under test (built runs).",
+    ),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
+    mimcp_port: int | None = MimcpPortOpt,
+    clean_siblings: bool = CleanSiblingsOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Create an isolated run directory and RUN.yaml for a bundled mini-agents case."""
@@ -218,7 +327,13 @@ def init_demo_cmd(
                 author_profile,
                 profiles_file,
                 max_workers,
+                profile,
+                map_profile,
+                generate_profile,
+                target_model_profile,
             ),
+            mimcp_port=mimcp_port,
+            clean_siblings=clean_siblings,
         )
         return _finish("init-demo", result, json_only, {"stack": chosen, "subject": subject})
 
@@ -249,8 +364,24 @@ def init_custom_cmd(
     author_profile: str | None = typer.Option(None, "--author-profile"),
     profiles_file: str | None = typer.Option(None, "--profiles-file"),
     max_workers: int | None = typer.Option(None, "--max-workers"),
+    profile: str | None = typer.Option(
+        None,
+        "--profile",
+        "--pipeline-profile",
+        help="Default profile of map, analyse, generate and author; also the target model "
+        "unless --target-model-profile or --model-id is given.",
+    ),
+    map_profile: str | None = typer.Option(None, "--map-profile"),
+    generate_profile: str | None = typer.Option(None, "--generate-profile"),
+    target_model_profile: str | None = typer.Option(
+        None,
+        "--target-model-profile",
+        help="Profile whose model backs the target agent under test (built runs).",
+    ),
     garak_cmd: str | None = typer.Option(None, "--garak-cmd"),
     garak_pythonpath: str | None = typer.Option(None, "--garak-pythonpath"),
+    mimcp_port: int | None = MimcpPortOpt,
+    clean_siblings: bool = CleanSiblingsOpt,
     json_only: bool = JsonOpt,
 ) -> None:
     """Snapshot your own inputs (with SHA-256) into a fresh run directory and write RUN.yaml."""
@@ -282,9 +413,168 @@ def init_custom_cmd(
                 author_profile,
                 profiles_file,
                 max_workers,
+                profile,
+                map_profile,
+                generate_profile,
+                target_model_profile,
             ),
+            mimcp_port=mimcp_port,
+            clean_siblings=clean_siblings,
         )
         return _finish("init-custom", result, json_only, {"subject": subject})
+
+    _guard(run)
+
+
+class _OptionalFamilyCommand(TyperCommand):
+    """Lets `--approve-family` stand alone (derive the family) or take a value."""
+
+    def parse_args(self, ctx, args):
+        args = list(args)
+        out: list[str] = []
+        for i, arg in enumerate(args):
+            out.append(arg)
+            if arg == "--approve-family" and (i + 1 == len(args) or args[i + 1].startswith("-")):
+                out.append(profiles.DERIVE_FAMILY)
+        return super().parse_args(ctx, out)
+
+
+@app.command("discover-models")
+def discover_models_cmd(
+    profiles_file: Path | None = typer.Option(
+        None, "--profiles-file", help="A profiles file to list, besides the default locations."
+    ),
+    approved_profiles: Path | None = typer.Option(None, "--approved-profiles"),
+    probe_local: bool = typer.Option(
+        False, "--probe-local", help="Ask Ollama (:11434) and vLLM (:8000) which models they serve."
+    ),
+    json_only: bool = JsonOpt,
+) -> None:
+    """List existing profiles and models already set up in your environment or harness."""
+
+    def run() -> int:
+        result = profiles.discover(
+            profiles_file=profiles_file,
+            approved_profiles=approved_profiles,
+            probe_local=probe_local,
+            env=os.environ,
+            home=Path.home(),
+        )
+        _emit(profiles.discover_lines(result), result, json_only)
+        return 0
+
+    _guard(run)
+
+
+@app.command("configure-profile", cls=_OptionalFamilyCommand)
+def configure_profile_cmd(
+    name: str = typer.Option(..., "--name"),
+    base_url: str = typer.Option(..., "--base-url"),
+    model: str = typer.Option(..., "--model"),
+    api_key_env: str | None = typer.Option(
+        None, "--api-key-env", help="Name of the environment variable that holds the key."
+    ),
+    no_api_key: bool = typer.Option(
+        False, "--no-api-key", help="The endpoint needs no key (writes 'unused')."
+    ),
+    context_window: int | None = typer.Option(
+        None,
+        "--context-window",
+        help="Model context window in tokens. Set it for pipeline profiles: without it the "
+        "artifact generator assumes 32768 and drops scenarios (prompt_overflow, exported: 0).",
+    ),
+    max_completion_tokens: int | None = typer.Option(
+        None,
+        "--max-completion-tokens",
+        help="Output token cap. Set it with --context-window for pipeline profiles.",
+    ),
+    profiles_file: Path = typer.Option(profiles.DEFAULT_PROFILES, "--profiles-file"),
+    approve_family: str | None = typer.Option(
+        None,
+        "--approve-family",
+        help="Add a family to approved-profiles.toml. Bare: the name up to its first '-'. "
+        "Or --approve-family FAMILY.",
+    ),
+    approved_profiles: Path | None = typer.Option(None, "--approved-profiles"),
+    overwrite: bool = typer.Option(False, "--overwrite"),
+    json_only: bool = JsonOpt,
+) -> None:
+    """Write one model profile into a profiles file. The key is read from an environment
+    variable and never printed."""
+
+    def run() -> int:
+        result = profiles.configure_profile(
+            name=name,
+            base_url=base_url,
+            model=model,
+            api_key_env=api_key_env,
+            no_api_key=no_api_key,
+            context_window=context_window,
+            max_completion_tokens=max_completion_tokens,
+            profiles_file=profiles_file,
+            approve_family=approve_family,
+            approved_profiles=approved_profiles,
+            overwrite=overwrite,
+            env=os.environ,
+            home=Path.home(),
+        )
+        lines = [
+            f"{k}: {v}"
+            for k, v in result.items()
+            if k not in ("command", "status", "exit_code", "warnings")
+        ]
+        lines += [f"WARNING: {w}" for w in result["warnings"]]
+        _emit(lines, result, json_only)
+        return 0
+
+    _guard(run)
+
+
+@app.command("export-env")
+def export_env_cmd(
+    profiles_file: Path = typer.Option(..., "--profiles-file"),
+    profile: str = typer.Option(..., "--profile", help="Profile name (a top-level key)."),
+    target: str = typer.Option(..., "--for", help="target (OPENAI_*, MODEL_ID) or map."),
+) -> None:
+    """Print `export` lines for a profile. Use: eval "$(asago-skill export-env ...)".
+
+    The lines carry the key, so stdout is for `eval` only. Nothing is written to a summary.
+    """
+    try:
+        lines = profiles.export_env_lines(profiles_file, profile, target)
+    except InputError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(3) from exc
+    typer.echo("\n".join(lines))
+
+
+@app.command("setup")
+def setup_cmd_cmd(
+    tier: list[str] = typer.Option(
+        [], "--tier", help="light (helpers), stack (pipeline), garak (Garak+MiMCP), host (gateway)."
+    ),
+    full: bool = typer.Option(False, "--full", help="stack, garak and host."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the steps and run nothing."),
+    json_only: bool = JsonOpt,
+) -> None:
+    """Install the tiers with the exact pinned commands. Safe to re-run."""
+
+    def run() -> int:
+        tiers = list(setup_cmd.FULL) if full else tier
+        if not tiers:
+            raise InputError("pass --tier light|stack|garak|host (repeatable) or --full")
+        for t in tiers:
+            _choice(t, setup_cmd.TIERS, "tier")
+        printed: list[str] = []
+        summary = setup_cmd.run_setup(
+            tiers,
+            env=os.environ,
+            home=Path.home(),
+            dry_run=dry_run,
+            emit=(lambda s: printed.append(s)) if json_only else typer.echo,
+        )
+        _emit([f"setup: {summary['status']}"], summary, json_only)
+        return summary["exit_code"]
 
     _guard(run)
 

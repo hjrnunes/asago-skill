@@ -4,19 +4,33 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
+import sys
+import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .workspace import Toolchain
+import yaml
+
+from . import setup_cmd
+from .workspace import (
+    DEFAULT_MIMCP_PORT,
+    Toolchain,
+    mimcp_port_of_deployment,
+    profiles_file_problem,
+    read_profile_entry,
+    repo_root,
+    resolve_mimcp_port,
+)
 
 OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
 EXIT_PASS, EXIT_ERROR, EXIT_REVIEW, EXIT_BLOCKED = 0, 1, 2, 3
 
-PORTS = {"gateway": 9321, "mimcp": 8000, "target": 9101}
+PORTS = {"gateway": 9321, "mimcp": DEFAULT_MIMCP_PORT, "target": 9101}
 # Names only: a value is never read into a report.
 ENV_MAP = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_KEY")
 ENV_STACK = ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL_ID")
@@ -28,10 +42,7 @@ BINARIES = {
     "report": "asago-report",
 }
 
-OGX_FIX = (
-    "in mini-agents: uv sync --frozen --extra gateway "
-    "&& .venv/bin/python scripts/patch_ogx_streaming.py"
-)
+OGX_FIX = setup_cmd.host_fix()
 
 PLUGIN_SCRIPT = """
 import importlib, json, pkgutil
@@ -108,6 +119,7 @@ class Probes:
     port_open: Callable[[str, int], bool] = lambda host, port: _port_open(host, port)
     run: Callable[[list[str]], tuple[int, str]] = lambda argv: _run(argv)
     home: Path = field(default_factory=Path.home)
+    compat: Callable[[], tuple[bool, str] | None] = lambda: _client_compat()
 
 
 def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
@@ -126,6 +138,43 @@ def _run(argv: list[str], timeout: float = 60) -> tuple[int, str]:
     return done.returncode, done.stdout
 
 
+def _client_compat() -> tuple[bool, str] | None:
+    """Build the OpenAI client the way asago-scenario-generator does. None: stack not installed.
+
+    Catches an openai/httpx release that rejects the timeout object (`Invalid timeout`) before
+    a long run does.
+    """
+    try:
+        from asago_scenario_generator.stpa.infra.llm import _client_timeout
+    except ImportError:
+        return None
+    try:
+        import openai
+
+        openai.OpenAI(
+            api_key="doctor-check", base_url="http://127.0.0.1:1/v1", timeout=_client_timeout(5.0)
+        ).close()
+    except Exception as exc:  # any failure is the finding
+        return False, f"{type(exc).__name__}: {exc}"
+    return True, f"openai {getattr(openai, '__version__', '?')} accepts the generator's timeout"
+
+
+def check_client_compat(report: Report, probes: Probes) -> None:
+    found = probes.compat()
+    if found is None:
+        return
+    ok, detail = found
+    report.add(
+        "dependency:openai-timeout",
+        OK if ok else BLOCKED,
+        detail,
+        ""
+        if ok
+        else "openai, httpx and the generator disagree: reinstall from the lock with "
+        f"{setup_cmd.stack_fix(repo_root())} --frozen",
+    )
+
+
 def _executable(cmd: list[str], probes: Probes) -> bool:
     exe = cmd[0]
     if os.sep in exe:
@@ -141,7 +190,7 @@ def check_binaries(report: Report, toolchain: Toolchain, orch_ok: bool, probes: 
             f"binary:{name}",
             OK if ok else BLOCKED,
             cmd[0],
-            "" if ok else "install the stack (uv sync --extra stack) or pass --workspace DIR",
+            "" if ok else f"{setup_cmd.stack_fix(repo_root())} or pass --workspace DIR",
         )
     report.add(
         "binary:asago-orch",
@@ -154,7 +203,12 @@ def check_binaries(report: Report, toolchain: Toolchain, orch_ok: bool, probes: 
 def check_garak(report: Report, toolchain: Toolchain, probes: Probes) -> None:
     cmd = toolchain.commands["garak"]
     if not _executable([cmd[cmd.index("-m") - 1] if "-m" in cmd else cmd[0]], probes):
-        report.add("binary:garak", BLOCKED, " ".join(cmd), "uv sync in garak-env, or --garak-cmd")
+        report.add(
+            "binary:garak",
+            BLOCKED,
+            " ".join(cmd),
+            f"{setup_cmd.garak_fix(repo_root())}, or pass --garak-cmd",
+        )
         return
     report.add("binary:garak", OK, " ".join(cmd))
     interpreter = cmd[: cmd.index("-m")] if "-m" in cmd else cmd
@@ -222,12 +276,43 @@ def approved_profiles_path(explicit: str | None, probes: Probes) -> Path:
     return probes.home / ".config" / "asago-stpa" / "approved-profiles.toml"
 
 
+def approved_families(path: Path) -> list[str] | None:
+    """The `families` list of an approved-profiles file, or None when it cannot be parsed."""
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    families = data.get("families")
+    if isinstance(families, list) and all(isinstance(f, str) for f in families):
+        return families
+    return None
+
+
+def family_approved(name: str, families: list[str]) -> bool:
+    """asago-stpa's rule: the profile name is a family or starts with `<family>-`."""
+    return any(name == f or name.startswith(f"{f}-") for f in families)
+
+
 def check_profiles(
-    report: Report, approved: str | None, profiles_file: str | None, probes: Probes
+    report: Report,
+    approved: str | None,
+    profiles_file: str | None,
+    probes: Probes,
+    stpa_profile: str | None = None,
 ) -> None:
     path = approved_profiles_path(approved, probes)
+    families: list[str] | None = None
     if path.is_file() and os.access(path, os.R_OK):
-        report.add("approved-profiles", OK, str(path))
+        families = approved_families(path)
+        if families is None:
+            report.add(
+                "approved-profiles",
+                REVIEW,
+                f"{path} is not valid TOML with a `families` list of strings",
+                "fix the file with the user; asago-stpa refuses a malformed one",
+            )
+        else:
+            report.add("approved-profiles", OK, str(path))
     else:
         report.add(
             "approved-profiles",
@@ -236,15 +321,152 @@ def check_profiles(
             "ask the user which model profile to approve, then create the file with them; "
             "never write it silently",
         )
+    pf_ok = False
     if profiles_file:
         pf = Path(profiles_file).expanduser()
-        ok = pf.is_file() and os.access(pf, os.R_OK)
+        pf_ok = pf.is_file() and os.access(pf, os.R_OK)
         report.add(
             "profiles-file",
-            OK if ok else BLOCKED,
+            OK if pf_ok else BLOCKED,
             str(pf),
-            "" if ok else "pass a readable --profiles-file",
+            "" if pf_ok else "pass a readable --profiles-file",
         )
+        if pf_ok:
+            check_profiles_schema(report, pf)
+    if not stpa_profile:
+        return
+    if families is not None and not family_approved(stpa_profile, families):
+        report.add(
+            "stpa-profile-approved",
+            REVIEW,
+            f"profile {stpa_profile!r} matches none of the approved families: "
+            f"{', '.join(families) or '(none)'}",
+            "ask the user to approve this profile family, or pick an approved profile; "
+            "do not edit the file without their confirmation",
+        )
+    elif families is not None:
+        report.add("stpa-profile-approved", OK, f"{stpa_profile!r} is approved")
+    if not profiles_file:
+        report.add(
+            "stpa-profile",
+            REVIEW,
+            f"profile {stpa_profile!r} is set but no profiles file is",
+            "pass --profiles-file (asago-stpa needs --profiles with --profile)",
+        )
+    elif pf_ok:
+        found = read_profile_entry(Path(profiles_file), stpa_profile) is not None
+        report.add(
+            "stpa-profile",
+            OK if found else REVIEW,
+            f"{stpa_profile!r} "
+            + ("is defined" if found else "is not defined in the profiles file"),
+            "" if found else "pick a profile name that the profiles file defines",
+        )
+
+
+JOBS = ("map", "generate", "author", "target")
+PIPELINE_JOBS = ("map", "generate", "author")
+
+
+def check_profiles_schema(report: Report, path: Path) -> None:
+    if problem := profiles_file_problem(path):
+        report.add("profiles-schema", BLOCKED, problem, "unwrap the `profiles:` key in the file")
+
+
+def check_profile_limits(
+    report: Report,
+    profiles_file: str | None,
+    names: list[str],
+) -> None:
+    """Pipeline profiles need both token limits, or the author stage assumes a 32768 window."""
+    from .profiles import LIMIT_FIELDS, limit_warnings, limits_fix
+
+    if not profiles_file:
+        return
+    for name in dict.fromkeys(names):
+        entry = read_profile_entry(Path(profiles_file), name)
+        if entry is None:
+            continue
+        missing = [f for f in LIMIT_FIELDS if entry.get(f) is None]
+        label = f"profile-limits:{name}"
+        if missing:
+            report.add(
+                label,
+                REVIEW,
+                limit_warnings(name, entry)[0],
+                limits_fix(name, entry, profiles_file),
+            )
+        else:
+            report.add(label, OK, "context_window and max_completion_tokens are set")
+
+
+def check_job_profiles(
+    report: Report, profiles_file: str | None, job_profiles: Mapping[str, str | None]
+) -> None:
+    """Every named per-job profile must exist in the profiles file."""
+    path = Path(profiles_file).expanduser() if profiles_file else None
+    for job in JOBS:
+        name = job_profiles.get(job)
+        if not name:
+            continue
+        label = f"profile:{job}"
+        if path is None or not path.is_file():
+            report.add(
+                label,
+                REVIEW,
+                f"profile {name!r} is set but no readable profiles file is",
+                "pass --profiles-file",
+            )
+            continue
+        found = read_profile_entry(path, name) is not None
+        report.add(
+            label,
+            OK if found else REVIEW,
+            f"{name!r} " + ("is defined" if found else "is not defined in the profiles file"),
+            "" if found else "pick a profile name that the profiles file defines",
+        )
+
+
+def run_yaml_settings(path: Path) -> dict:
+    """What doctor takes from an existing RUN.yaml: tool commands and the analyse profile args."""
+    doc = yaml.safe_load(Path(path).expanduser().read_text(encoding="utf-8")) or {}
+    base = Path(path).expanduser().parent
+    commands = {
+        key: shlex.split(value) if isinstance(value, str) else [str(v) for v in value]
+        for key, value in (doc.get("commands") or {}).items()
+    }
+    stage_args = doc.get("args") or {}
+    args = [str(a) for a in (stage_args.get("analyse") or [])]
+    generate_args = [str(a) for a in (stage_args.get("generate") or [])]
+
+    def value(flag: str, source: list[str] = args) -> str | None:
+        return source[source.index(flag) + 1] if flag in source[:-1] else None
+
+    assigned = doc.get("model_assignments") or {}
+    profiles = {
+        "stpa": value("--profile") or assigned.get("analyse"),
+        "map": assigned.get("map"),
+        "generate": value("--profile", generate_args) or assigned.get("generate"),
+        "author": doc.get("author_profile") or assigned.get("author"),
+        "target": assigned.get("target"),
+    }
+    profiles = {k: v for k, v in profiles.items() if isinstance(v, str) and v}
+
+    def resolved(raw: str | None) -> str | None:
+        return str(base / raw) if raw else None
+
+    garak_cfg = doc.get("garak") if isinstance(doc.get("garak"), dict) else {}
+    deployment = garak_cfg.get("deployment")
+    port = mimcp_port_of_deployment(base / deployment) if deployment else None
+    return {
+        "target_defaulted": bool(assigned.get("target_defaulted_to_pipeline")),
+        "mimcp_port": port,
+        "commands": commands,
+        "stpa_profile": value("--profile"),
+        "profiles": profiles,
+        "profiles_file": resolved(value("--profiles") or value("--profiles-file", generate_args)),
+        "approved_profiles": resolved(value("--approved-profiles")),
+    }
 
 
 def choose_stack(requested: str, probes: Probes) -> str:
@@ -260,6 +482,7 @@ def check_stack(
     garak_env: Path | None,
     check_ports: bool,
     probes: Probes,
+    mimcp_port: int = DEFAULT_MIMCP_PORT,
 ) -> None:
     if stack == "compose":
         if not probes.which("docker"):
@@ -276,6 +499,8 @@ def check_stack(
         )
     else:
         ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
+        if not (ogx and ogx.exists()):
+            ogx = Path(sys.executable).parent / "ogx"
         ok = bool(ogx and ogx.exists())
         report.add(
             "stack:host-ogx",
@@ -289,10 +514,10 @@ def check_stack(
             "stack:host-mimcp",
             OK if ok else BLOCKED,
             str(mimcp or "mimcp"),
-            "" if ok else "uv sync in garak-env installs mimcp",
+            "" if ok else setup_cmd.garak_fix(repo_root()),
         )
     if check_ports:
-        for name, port in PORTS.items():
+        for name, port in {**PORTS, "mimcp": mimcp_port}.items():
             up = probes.port_open("127.0.0.1", port)
             report.add(
                 f"port:{port}:{name}",
@@ -312,8 +537,13 @@ def run_doctor(
     garak_env: Path | None = None,
     approved_profiles: str | None = None,
     profiles_file: str | None = None,
+    stpa_profile: str | None = None,
+    job_profiles: Mapping[str, str | None] | None = None,
     check_ports: bool = False,
     probes: Probes | None = None,
+    mimcp_port: int | None = None,
+    run_yaml_mimcp_port: int | None = None,
+    target_defaulted: bool = False,
 ) -> Report:
     probes = probes or Probes()
     report = Report()
@@ -321,15 +551,36 @@ def run_doctor(
     check_binaries(report, toolchain, orch_ok, probes)
     check_nexus(report, toolchain, probes)
     check_env(report, ENV_MAP, probes)
-    check_profiles(report, approved_profiles, profiles_file, probes)
+    check_profiles(report, approved_profiles, profiles_file, probes, stpa_profile)
+    check_job_profiles(report, profiles_file, job_profiles or {})
+    jobs = job_profiles or {}
+    check_profile_limits(
+        report,
+        profiles_file,
+        [n for n in [*(jobs.get(j) for j in PIPELINE_JOBS), stpa_profile] if n],
+    )
+    if target_defaulted:
+        report.add(
+            "target-model",
+            REVIEW,
+            "the target model defaults to the pipeline model (target_defaulted_to_pipeline)",
+            "re-init with --target-model-profile <name> (or --model-id <id>) to test another "
+            "model, or confirm with the user that the pipeline model is the target",
+        )
     if mode == "demo" and (mini_agents is None or not mini_agents.is_dir()):
         report.add(
-            "mini-agents", BLOCKED, "checkout not found", "pass --workspace or --mini-agents-dir"
+            "mini-agents",
+            BLOCKED,
+            "checkout not found",
+            f"pass --workspace or --mini-agents-dir, or install the managed checkout: "
+            f"{setup_cmd.host_fix()}",
         )
     if subject == "built":
         check_garak(report, toolchain, probes)
         check_env(report, ENV_STACK, probes)
         chosen = choose_stack(stack, probes)
         report.add("stack:mode", OK, chosen)
-        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes)
+        port = mimcp_port or run_yaml_mimcp_port or resolve_mimcp_port(None, probes.env)
+        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes, port)
+    check_client_compat(report, probes)
     return report

@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from asago_skill import doctor as doc
 from asago_skill import plan
 from asago_skill.cli import app
-from asago_skill.workspace import Toolchain
+from asago_skill.workspace import Toolchain, repo_root, resolve_garak
 
 runner = CliRunner()
 CANARY = "canary-value-0123456789abcdef"
@@ -108,7 +108,7 @@ FULL_ENV = {
 
 def test_proposed_passes_when_everything_is_present(tmp_path, toolchain):
     approved = tmp_path / "approved.toml"
-    approved.write_text("")
+    approved.write_text('families = ["fam"]\n')
     (tmp_path / "bin" / "python").write_text("")
     report = doc.run_doctor(
         toolchain=toolchain,
@@ -243,3 +243,114 @@ def test_doctor_cli_json_exit_codes(tmp_path, monkeypatch):
     assert result.exit_code in (2, 3)
     assert os.linesep.join(result.output.strip().splitlines()) == result.output.strip()
     assert len(result.output.strip().splitlines()) == 1
+
+
+def approved_file(tmp_path, families):
+    path = tmp_path / "approved.toml"
+    path.write_text("families = [" + ", ".join(f'"{x}"' for x in families) + "]\n")
+    return path
+
+
+def test_profile_must_be_a_listed_family(tmp_path, toolchain):
+    profiles = tmp_path / "profiles.yaml"
+    profiles.write_text(
+        "fam-a-65k: {model: m, base_url: u, context_window: 65536, max_completion_tokens: 8192, "
+        "api_key: " + CANARY + "}\n"
+    )
+    approved = approved_file(tmp_path, ["other"])
+    report = doc.run_doctor(
+        toolchain=toolchain,
+        subject="proposed",
+        approved_profiles=str(approved),
+        profiles_file=str(profiles),
+        stpa_profile="fam-a-65k",
+        probes=probes(tmp_path, FULL_ENV),
+    )
+    by_name = {c.name: c for c in report.checks}
+    assert report.exit_code == 2
+    assert by_name["stpa-profile-approved"].status == doc.REVIEW
+    assert "other" in by_name["stpa-profile-approved"].detail
+    assert CANARY not in json.dumps(report.to_dict())
+    approved_file(tmp_path, ["fam-a"])
+    ok = doc.run_doctor(
+        toolchain=toolchain,
+        subject="proposed",
+        approved_profiles=str(approved),
+        profiles_file=str(profiles),
+        stpa_profile="fam-a-65k",
+        probes=probes(tmp_path, FULL_ENV),
+    )
+    assert ok.exit_code == 0, ok.to_dict()
+
+
+def test_family_rule_matches_asago_stpa():
+    assert doc.family_approved("fam", ["fam"])
+    assert doc.family_approved("fam-65k", ["fam"])
+    assert not doc.family_approved("famous", ["fam"])
+
+
+def test_profile_without_profiles_file_needs_input(tmp_path, toolchain):
+    report = doc.run_doctor(
+        toolchain=toolchain,
+        subject="proposed",
+        approved_profiles=str(approved_file(tmp_path, ["fam"])),
+        stpa_profile="fam",
+        probes=probes(tmp_path, FULL_ENV),
+    )
+    assert report.exit_code == 2
+    assert any(c.name == "stpa-profile" and c.status == doc.REVIEW for c in report.checks)
+
+
+def test_doctor_run_yaml_supplies_commands_and_profile_args(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    profiles = tmp_path / "profiles.yaml"
+    profiles.write_text("fam-a: {model: m, base_url: u, api_key: " + CANARY + "}\n")
+    approved = approved_file(tmp_path, ["other"])
+    run_yaml = tmp_path / "RUN.yaml"
+    run_yaml.write_text(
+        "commands:\n  garak: [/nonexistent/venv/python, -m, garak]\n"
+        "args:\n  analyse: [--profile, fam-a, --profiles, profiles.yaml,"
+        " --approved-profiles, approved.toml]\n"
+    )
+    result = runner.invoke(
+        app, ["doctor", "--subject", "built", "--run-yaml", str(run_yaml), "--json"]
+    )
+    data = last_json(result.output)
+    by_name = {c["name"]: c for c in data["checks"]}
+    assert by_name["binary:garak"]["detail"].startswith("/nonexistent/venv/python")
+    assert by_name["binary:garak"]["status"] == "blocked"
+    assert by_name["approved-profiles"]["detail"] == str(approved)
+    assert by_name["stpa-profile-approved"]["status"] == "needs_input"
+    assert by_name["stpa-profile"]["status"] == "ok"
+    assert CANARY not in result.output
+    override = runner.invoke(
+        app,
+        ["doctor", "--subject", "built", "--run-yaml", str(run_yaml), "--garak-cmd", "py -m garak",
+         "--json"],
+    )  # fmt: skip
+    detail = {c["name"]: c for c in last_json(override.output)["checks"]}["binary:garak"]["detail"]
+    assert "nonexistent" not in detail
+
+
+def test_garak_defaults_to_the_repo_garak_env_without_an_override(tmp_path):
+    env_python = repo_root() / "garak-env" / ".venv" / "bin" / "python"
+    if not env_python.exists():
+        pytest.skip("garak-env is not synced")
+    empty_workspace = tmp_path / "ws"  # no garak/.venv here, so the fallback applies
+    cmd, _ = resolve_garak(empty_workspace, None, None)
+    assert cmd == [str(env_python), "-m", "garak"]
+    cmd, _ = resolve_garak(None, None, None)
+    assert cmd == [str(env_python), "-m", "garak"]
+    assert resolve_garak(None, "py -m garak", None)[0] == ["py", "-m", "garak"]
+
+
+def test_garak_env_provides_all_three_plugins():
+    env_python = repo_root() / "garak-env" / ".venv" / "bin" / "python"
+    if not env_python.exists():
+        pytest.skip("garak-env is not synced")
+    code, out = doc._run([str(env_python), "-c", doc.PLUGIN_SCRIPT])
+    assert code == 0 and json.loads(out.strip().splitlines()[-1]) == {
+        "MidojoProbe": True,
+        "MiMCPInjector": True,
+        "MidojoDetector": True,
+    }

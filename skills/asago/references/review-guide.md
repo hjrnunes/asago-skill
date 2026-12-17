@@ -30,7 +30,11 @@ Stages that were not run show as not attempted. For a `proposed` run that means 
 1. Run `asago-orch run --config RUN.yaml --out RUN --from report --to report`.
 2. Read `02-analysis/analysis.json` fields `run.adequacy` and `handoff.status`, and the Analysis view.
 3. Tell the user which inputs were missing or too thin, in the analysis's own words. A `pitch`-level use case is the usual cause.
-4. Offer a richer use case. Wait for their answer.
+4. Offer next steps and wait for their answer. In demo mode: rerun unchanged (the analysis model is not deterministic, so the same inputs can pass on a second try), or start a new run with `--maturity production`. In custom mode: a richer use case from the user.
+
+### Claim conflicts (`CCF-*`)
+
+The Analysis view may list "Claim conflict `CCF-1` on `BU-3` (freshness): claims `CL-14, CL-15` disagree". It means the inputs make two claims about the same subject that cannot both hold, for example two statements about how fresh a record is. Records built on those claims are listed as unavailable. Quote the conflict as the report states it, name the two claims, and ask the user which one is right. Do not pick one for them. Fixing it means changing the use case or policy text, which is a new run.
 
 ## Failures (exit 1)
 

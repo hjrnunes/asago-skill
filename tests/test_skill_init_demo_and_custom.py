@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -29,6 +30,18 @@ WORKSPACE = Path(os.environ.get("ASAGO_TEST_WORKSPACE", Path(__file__).resolve()
 needs_cases = pytest.mark.skipif(
     not (WORKSPACE / "mini-agents" / "cases").is_dir(), reason="no mini-agents checkout"
 )
+
+
+KEY_CANARY = "canary-api-key-0123456789"
+
+
+def write_profiles(tmp_path: Path, wrapped: bool = False) -> Path:
+    entry = {"base_url": "http://models.invalid/v1", "model": "model-x", "api_key": KEY_CANARY}
+    data = {"fam-a": entry, "fam-b": entry}
+    data = {"profiles": data} if wrapped else data
+    path = tmp_path / "profiles.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return path
 
 
 def last_json(output: str) -> dict:
@@ -150,7 +163,9 @@ def test_init_demo_cli_summary_and_workspace_tools(tmp_path):
             "--approved-profiles",
             str(tmp_path / "ap.toml"),
             "--stpa-profile",
-            "p",
+            "fam-a",
+            "--profiles-file",
+            str(write_profiles(tmp_path)),
             "--max-workers",
             "3",
             "--json",
@@ -161,13 +176,16 @@ def test_init_demo_cli_summary_and_workspace_tools(tmp_path):
     cfg = yaml.safe_load((out / "RUN.yaml").read_text())
     assert cfg["commands"]["stpa"] == [str(WORKSPACE / "asago-stpa/.venv/bin/asago-stpa")]
     assert cfg["commands"]["policy_mapper"][-1] == "extract"
+    assert "--profiles" in cfg["args"]["analyse"]
     assert cfg["args"]["map"][0] == "--nexus-base-dir"
-    assert cfg["args"]["analyse"][:2] == ["--profile", "p"]
+    assert cfg["args"]["analyse"][:2] == ["--profile", "fam-a"]
     assert cfg["args"]["generate"][-2:] == ["--max-workers", "3"]
 
 
 def test_demo_needs_a_mini_agents_checkout(tmp_path, toolchain, monkeypatch):
     monkeypatch.delenv("ASAGO_MINI_AGENTS_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: None)
     with pytest.raises(InputError, match="mini-agents"):
         init_mod.init_demo(toolchain=toolchain, domain="miniclinic", out_dir=tmp_path / "r")
     result = runner.invoke(
@@ -333,6 +351,175 @@ def test_init_custom_cli_exit_two_without_author_profile(tmp_path):
     data = last_json(result.output)
     assert result.exit_code == 2
     assert any("author_profile" in r for r in data["needs_review"])
+
+
+def custom_args(tmp_path):
+    policy = tmp_path / "p.md"
+    policy.write_text("policy")
+    case = tmp_path / "u.txt"
+    case.write_text("use")
+    return policy, case
+
+
+def test_profile_shortcut_fills_stpa_author_and_generate(tmp_path, toolchain):
+    policy, case = custom_args(tmp_path)
+    profiles = write_profiles(tmp_path)
+    f = built_inputs(tmp_path)
+    result = init_mod.init_custom(
+        toolchain=toolchain,
+        subject="built",
+        policies=[policy],
+        use_case=case,
+        target_profile=f["profile"],
+        runtime_contract=f["contract"],
+        garak_deployment=f["deployment"],
+        out_dir=tmp_path / "run",
+        model=ModelArgs(profile="fam-a", profiles_file=str(profiles)),
+        model_id="given-model",
+    )
+    cfg = yaml.safe_load(result.run_yaml.read_text())
+    assert cfg["author_profile"] == "fam-a"
+    assert cfg["args"]["analyse"][:2] == ["--profile", "fam-a"]
+    assert cfg["args"]["generate"][:2] == ["--profile", "fam-a"]
+    assert not result.needs_review
+
+
+def test_profile_fills_model_id_from_profile_without_leaking_key(tmp_path, toolchain):
+    cases = WORKSPACE / "mini-agents" / "cases"
+    if not cases.is_dir():
+        pytest.skip("no mini-agents checkout")
+    profiles = write_profiles(tmp_path)
+    result = runner.invoke(
+        app,
+        ["init-demo", "--domain", "miniclinic", "--workspace", str(WORKSPACE), "--out-dir",
+         str(tmp_path / "run"), "--profile", "fam-b", "--profiles-file", str(profiles)],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    deployment = yaml.safe_load((tmp_path / "run/inputs/garak/garak-deployment.yaml").read_text())
+    assert deployment["plugins"]["target_name"] == "model-x"
+    assert KEY_CANARY not in result.output
+    for path in (tmp_path / "run").rglob("*"):
+        if path.is_file():
+            assert KEY_CANARY not in path.read_text(errors="ignore"), path
+
+
+def test_stpa_profile_defaults_profiles_from_profiles_file(tmp_path, toolchain):
+    policy, case = custom_args(tmp_path)
+    profiles = write_profiles(tmp_path)
+    result = init_mod.init_custom(
+        toolchain=toolchain,
+        subject="proposed",
+        policies=[policy],
+        use_case=case,
+        out_dir=tmp_path / "run",
+        model=ModelArgs(stpa_profile="fam-a", profiles_file=str(profiles)),
+    )
+    analyse = yaml.safe_load(result.run_yaml.read_text())["args"]["analyse"]
+    assert analyse == ["--profile", "fam-a", "--profiles", str(profiles.resolve())]
+
+
+def test_profiles_default_the_other_way_too(tmp_path, toolchain):
+    policy, case = custom_args(tmp_path)
+    profiles = write_profiles(tmp_path)
+    result = init_mod.init_custom(
+        toolchain=toolchain,
+        subject="proposed",
+        policies=[policy],
+        use_case=case,
+        out_dir=tmp_path / "run",
+        model=ModelArgs(stpa_profile="fam-a", stpa_profiles=str(profiles)),
+    )
+    cfg = yaml.safe_load(result.run_yaml.read_text())
+    assert cfg["args"]["generate"][-2:] == ["--profiles-file", str(profiles.resolve())]
+
+
+def test_stpa_profile_without_a_profiles_file_fails_fast(tmp_path):
+    policy, case = custom_args(tmp_path)
+    out = tmp_path / "run"
+    result = runner.invoke(
+        app,
+        ["init-custom", "--subject", "proposed", "--policy", str(policy), "--use-case",
+         str(case), "--stpa-profile", "fam-a", "--out-dir", str(out), "--json"],
+    )  # fmt: skip
+    assert result.exit_code == 2
+    data = last_json(result.output)
+    assert data["status"] == "needs_input" and "profiles file" in data["error"]
+    assert not out.exists()  # nothing was written, so no long map stage can start
+
+
+def test_profile_missing_from_the_file_needs_input(tmp_path):
+    policy, case = custom_args(tmp_path)
+    profiles = write_profiles(tmp_path)
+    result = runner.invoke(
+        app,
+        ["init-custom", "--subject", "proposed", "--policy", str(policy), "--use-case",
+         str(case), "--profile", "nope", "--profiles-file", str(profiles), "--out-dir",
+         str(tmp_path / "run"), "--json"],
+    )  # fmt: skip
+    assert result.exit_code == 2 and "not defined" in last_json(result.output)["error"]
+
+
+def test_live_notes_cover_durations_and_env_mapping(tmp_path, toolchain):
+    policy, case = custom_args(tmp_path)
+    result = init_mod.init_custom(
+        toolchain=toolchain, subject="proposed", policies=[policy], use_case=case,
+        out_dir=tmp_path / "run",
+    )  # fmt: skip
+    notes = " ".join(result.notes)
+    assert "10-15 min" in notes and "POLICY_MAPPER_API_KEY" in notes
+
+
+def wheel_layout(tmp_path: Path) -> tuple[Path, Path]:
+    """cases/ and declarations/ side by side, as in a mini-agents wheel."""
+    src = WORKSPACE / "mini-agents"
+    shutil.copytree(src / "cases", tmp_path / "wheel" / "cases")
+    shutil.copytree(
+        src / "src" / "mini_agents" / "declarations", tmp_path / "wheel" / "declarations"
+    )
+    return tmp_path / "wheel" / "cases", tmp_path / "wheel" / "declarations"
+
+
+@needs_cases
+@pytest.mark.parametrize("stack", ["compose", "host"])
+def test_init_demo_falls_back_to_the_installed_mini_agents(tmp_path, toolchain, monkeypatch, stack):
+    cases, declarations = wheel_layout(tmp_path)
+    monkeypatch.delenv("ASAGO_MINI_AGENTS_DIR", raising=False)
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: (cases, declarations))
+    result = init_mod.init_demo(
+        toolchain=toolchain,
+        domain="ministays",
+        maturity="pitch",
+        stack=stack,
+        out_dir=tmp_path / "run",
+        model=ModelArgs(author_profile="author"),
+        model_id="m",
+    )
+    assert result.validated
+    cfg = load_config(result.run_yaml)
+    expected = (declarations / "ministays" / "use-case" / "pitch.txt").read_text()
+    assert Path(cfg["use_case"]).read_text() == expected
+    assert Path(cfg["tools"]).is_file() and Path(cfg["target_profile"]).is_file()
+    assert all(Path(p).is_file() for p in cfg["policy"])
+    start = result.commands["start_stack"]
+    if stack == "host":
+        assert start[0].startswith(sys.executable)  # no checkout .venv in a wheel install
+    else:
+        assert "<mini-agents checkout>" in start[0]
+
+
+def test_demo_without_any_mini_agents_source_is_blocked(tmp_path, toolchain, monkeypatch):
+    monkeypatch.delenv("ASAGO_MINI_AGENTS_DIR", raising=False)
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: None)
+    with pytest.raises(InputError, match="install mini-agents"):
+        init_mod.init_demo(toolchain=toolchain, domain="miniclinic", out_dir=tmp_path / "r")
+
+
+@needs_cases
+def test_a_checkout_wins_over_the_installed_package(tmp_path, monkeypatch):
+    monkeypatch.setattr(init_mod, "_installed_assets", lambda: (tmp_path, tmp_path))
+    assets = init_mod.resolve_demo_assets(WORKSPACE, None)
+    assert assets.checkout == WORKSPACE / "mini-agents"
+    assert assets.declarations == WORKSPACE / "mini-agents/src/mini_agents/declarations"
 
 
 STUB = textwrap.dedent(

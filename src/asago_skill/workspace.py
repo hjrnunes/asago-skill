@@ -10,9 +10,11 @@ import re
 import shlex
 import shutil
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 
@@ -22,6 +24,71 @@ MATURITIES = ("pitch", "design", "production")
 PLACEHOLDER_PROFILE = "YOUR-AUTHOR-PROFILE"
 PLACEHOLDER_MODEL = "YOUR-MODEL-ID"
 DEFAULT_GENERATIONS = 2
+DEFAULT_MIMCP_PORT = 8000
+MIMCP_PORT_ENV = "MIMCP_PORT"
+
+
+def parse_port(value: object, label: str = "port") -> int:
+    try:
+        port = int(str(value).strip())
+    except ValueError:
+        raise InputError(f"{label} must be an integer from 1 to 65535") from None
+    if not 1 <= port <= 65535:
+        raise InputError(f"{label} must be an integer from 1 to 65535")
+    return port
+
+
+def resolve_mimcp_port(explicit: int | None, env: Mapping[str, str] | None = None) -> int:
+    """--mimcp-port, else $MIMCP_PORT, else 8000."""
+    if explicit is not None:
+        return parse_port(explicit, "--mimcp-port")
+    value = (os.environ if env is None else env).get(MIMCP_PORT_ENV)
+    return parse_port(value, f"${MIMCP_PORT_ENV}") if value else DEFAULT_MIMCP_PORT
+
+
+def mimcp_port_of_deployment(path: Path) -> int | None:
+    """The MiMCP port a garak deployment advertises (first MiMCP injector), or None."""
+    try:
+        doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    injectors = ((doc.get("plugins") or {}).get("injectors") or {}) if isinstance(doc, dict) else {}
+    for inj in injectors.values():
+        for cfg in (inj or {}).values():
+            if isinstance(cfg, dict):
+                for key in ("advertised_base", "host"):
+                    value = cfg.get(key)
+                    port = urlsplit(value).port if isinstance(value, str) else None
+                    if port:
+                        return port
+    return None
+
+
+def sibling_runs(run_dir: Path, label: str) -> list[Path]:
+    """Other run directories beside `run_dir` for the same label (`<stamp>-<slug>` or `<slug>`)."""
+    wanted = slug(label)
+    parent = run_dir.parent
+    if not parent.is_dir():
+        return []
+    return sorted(
+        p
+        for p in parent.iterdir()
+        if p != run_dir
+        and p.is_dir()
+        and not p.is_symlink()
+        and (p.name == wanted or p.name.endswith(f"-{wanted}"))
+    )
+
+
+def clean_sibling_runs(siblings: list[Path]) -> list[Path]:
+    """Delete sibling run directories, only those that hold a RUN.yaml. Returns what went."""
+    removed = []
+    for path in siblings:
+        if (path / "RUN.yaml").is_file():
+            shutil.rmtree(path)
+            removed.append(path)
+    return removed
+
 
 # RUN.yaml `commands` key -> (repository folder, executable, fixed leading arguments)
 TOOLS: dict[str, tuple[str, str, tuple[str, ...]]] = {
@@ -32,6 +99,10 @@ TOOLS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "report": ("asago-report-generator", "asago-report", ()),
 }
 ORCH = ("asago-orch", "asago-orch")
+
+
+class NeedsInput(Exception):
+    """The command cannot continue until the user supplies something (the CLI maps it to exit 2)."""
 
 
 class InputError(Exception):
@@ -220,6 +291,112 @@ class ModelArgs:
     author_profile: str | None = None
     profiles_file: str | None = None
     max_workers: int | None = None
+    profile: str | None = None  # the pipeline profile (--profile / --pipeline-profile)
+    map_profile: str | None = None
+    generate_profile: str | None = None
+    target_model_profile: str | None = None
+    target_defaulted: bool = False
+
+
+PROFILE_FIELDS_HINT = {"base_url", "model", "api_key"}
+
+
+def wrapped_profiles_problem(data: object, path: Path | str = "the profiles file") -> str | None:
+    """A diagnostic when profiles sit under a `profiles:` wrapper, else None.
+
+    asago-stpa and asago-scenario-generator read profiles as top-level YAML keys only, so a
+    wrapped file looks fine here and fails late in those tools.
+    """
+    nested = data.get("profiles") if isinstance(data, dict) else None
+    if not isinstance(nested, dict) or PROFILE_FIELDS_HINT & set(nested):
+        return None  # no wrapper, or a profile that happens to be named "profiles"
+    return (
+        f"{path} wraps its profiles under a top-level `profiles:` key; asago-stpa and "
+        "asago-scenario-generator require each profile as a top-level key. Fix: delete the "
+        "`profiles:` line and dedent its entries one level."
+    )
+
+
+def profiles_file_problem(profiles_file: Path | str) -> str | None:
+    """The wrapper diagnostic for a profiles file on disk (None when absent or unreadable)."""
+    try:
+        data = yaml.safe_load(Path(profiles_file).expanduser().read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    return wrapped_profiles_problem(data, profiles_file)
+
+
+def read_profile_entry(profiles_file: Path, name: str) -> dict | None:
+    """The mapping for top-level profile `name`, or None. A `profiles:` wrapper is not read."""
+    try:
+        data = yaml.safe_load(Path(profiles_file).expanduser().read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    if not isinstance(data, dict) or wrapped_profiles_problem(data):
+        return None
+    return data[name] if isinstance(data.get(name), dict) else None
+
+
+def profile_model(profiles_file: Path, name: str) -> str | None:
+    """The `model` of a profile. Nothing else is read out of the entry, least of all the key."""
+    entry = read_profile_entry(profiles_file, name)
+    model = (entry or {}).get("model")
+    return model if isinstance(model, str) and model else None
+
+
+def resolve_jobs(
+    pipeline: str | None,
+    stpa: str | None = None,
+    map_: str | None = None,
+    generate: str | None = None,
+    author: str | None = None,
+) -> dict[str, str | None]:
+    """The profile of each pipeline job. Each falls back to the pipeline profile; a lone
+    --stpa-profile still drives generate, as it did before per-stage profiles."""
+    return {
+        "map": map_ or pipeline,
+        "analyse": stpa or pipeline,
+        "generate": generate or pipeline or stpa,
+        "author": author or pipeline,
+    }
+
+
+def resolve_model(model: ModelArgs, model_id: str | None) -> tuple[ModelArgs, str | None]:
+    """Apply the --profile shortcut and the profiles-file defaults, and fail fast.
+
+    Raises NeedsInput when a profile is named without a usable profiles file, before any
+    run directory exists, so a bad setup cannot waste a long map stage.
+    """
+    out = ModelArgs(**vars(model))
+    pipeline = out.profile
+    jobs = resolve_jobs(
+        pipeline, out.stpa_profile, out.map_profile, out.generate_profile, out.author_profile
+    )
+    out.map_profile, out.stpa_profile = jobs["map"], jobs["analyse"]
+    out.generate_profile, out.author_profile = jobs["generate"], jobs["author"]
+    out.stpa_profiles = out.stpa_profiles or out.profiles_file
+    out.profiles_file = out.profiles_file or out.stpa_profiles
+    needs_file = (out.stpa_profile, out.generate_profile, out.map_profile, out.target_model_profile)
+    if any(needs_file) and not out.profiles_file:
+        raise NeedsInput(
+            "a model profile is named but no profiles file is: pass --profiles-file FILE "
+            "(or --stpa-profiles FILE). The stages cannot read a profile without it."
+        )
+    named = {*needs_file, out.author_profile} - {None}
+    if out.profiles_file and named:
+        path = Path(out.profiles_file).expanduser()
+        if not path.is_file():
+            raise InputError(f"profiles file {path} is not a readable file")
+        if problem := profiles_file_problem(path):
+            raise InputError(problem)
+        for name in sorted(named):
+            if read_profile_entry(path, name) is None:
+                raise NeedsInput(f"profile {name!r} is not defined in {path}")
+        if not model_id:
+            source = out.target_model_profile or pipeline
+            model_id = profile_model(path, source) if source else None
+            out.target_defaulted = bool(model_id and not out.target_model_profile)
+    return out, model_id
 
 
 def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
@@ -239,8 +416,8 @@ def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
     if analyse:
         args["analyse"] = analyse
     generate: list[str] = []
-    if model.stpa_profile:
-        generate += ["--profile", model.stpa_profile]
+    if model.generate_profile:
+        generate += ["--profile", model.generate_profile]
     if model.profiles_file:
         generate += ["--profiles-file", str(Path(model.profiles_file).expanduser().resolve())]
     if model.max_workers:
@@ -250,6 +427,28 @@ def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
     if model.profiles_file:
         args["author"] = ["--profiles-file", str(Path(model.profiles_file).expanduser().resolve())]
     return args
+
+
+def run_assignments(
+    model: ModelArgs, model_id: str | None, subject: str
+) -> tuple[dict, dict, dict[str, str], list[str]]:
+    """(model_assignments, models, env_exports, notes) of a resolved model selection."""
+    from .profiles import assignments, export_plan
+
+    target = model.target_model_profile or (model.profile if model.target_defaulted else None)
+    names = {
+        "map": model.map_profile,
+        "analyse": model.stpa_profile,
+        "generate": model.generate_profile,
+        "author": model.author_profile,
+        "target": target,
+    }
+    built = subject == "built"
+    assigned, models = assignments(
+        names, model_id, model.profiles_file, built=built, defaulted=model.target_defaulted
+    )
+    exports, notes = export_plan(assigned, models, model.profiles_file)
+    return assigned, models, exports, notes
 
 
 def write_run_yaml(run_dir: Path, cfg: dict) -> Path:
@@ -280,6 +479,7 @@ def deployment_for(
     generations: int | None,
     model_id: str | None,
     host_stack: bool,
+    mimcp_port: int | None = None,
 ) -> list[str]:
     """Copy a garak deployment, adapting generations, model id and host-stack URLs.
 
@@ -291,19 +491,33 @@ def deployment_for(
         plugins["target_name"] = model_id
     if generations is not None:
         doc.setdefault("run", {})["generations"] = generations
-    if host_stack:
+    port = mimcp_port or DEFAULT_MIMCP_PORT
+    if host_stack or mimcp_port:
         for inj in (plugins.get("injectors") or {}).values():
             for cfg in (inj or {}).values():
                 if not isinstance(cfg, dict):
                     continue
-                if cfg.get("advertised_base"):
-                    cfg["advertised_base"] = "http://127.0.0.1:8000"
-                for surface in (cfg.get("surfaces") or {}).values():
-                    if isinstance(surface, dict) and surface.get("upstream"):
-                        surface["upstream"] = "http://127.0.0.1:9101/mcp"
+                for key in ("advertised_base", "host"):
+                    if not isinstance(cfg.get(key), str):
+                        continue
+                    cfg[key] = (
+                        f"http://127.0.0.1:{port}" if host_stack else _with_port(cfg[key], port)
+                    )
+                if host_stack:
+                    for surface in (cfg.get("surfaces") or {}).values():
+                        if isinstance(surface, dict) and surface.get("upstream"):
+                            surface["upstream"] = "http://127.0.0.1:9101/mcp"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     return [PLACEHOLDER_MODEL] if plugins.get("target_name") == PLACEHOLDER_MODEL else []
+
+
+def _with_port(url: str, port: int) -> str:
+    parts = urlsplit(url)
+    if not parts.hostname:
+        return url
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    return urlunsplit((parts.scheme, f"{host}:{port}", parts.path, parts.query, parts.fragment))
 
 
 def orch_commands(toolchain: Toolchain, run_dir: Path, subject: str) -> list[str]:
