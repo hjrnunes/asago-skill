@@ -1,0 +1,335 @@
+"""Preflight checks. The aggregation is pure; the probes are thin and injectable."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .workspace import Toolchain
+
+OK, REVIEW, BLOCKED = "ok", "needs_input", "blocked"
+EXIT_PASS, EXIT_ERROR, EXIT_REVIEW, EXIT_BLOCKED = 0, 1, 2, 3
+
+PORTS = {"gateway": 9321, "mimcp": 8000, "target": 9101}
+# Names only: a value is never read into a report.
+ENV_MAP = ("POLICY_MAPPER_BASE_URL", "POLICY_MAPPER_MODEL", "POLICY_MAPPER_API_KEY")
+ENV_STACK = ("OPENAI_API_KEY", "OPENAI_BASE_URL", "MODEL_ID")
+BINARIES = {
+    "policy_mapper": "asago-policy-mapper",
+    "stpa": "asago-stpa",
+    "scenario_generator": "asago-scenario-generator",
+    "artifact_generator": "asago-artifact-generator",
+    "report": "asago-report",
+}
+
+OGX_FIX = (
+    "in mini-agents: uv sync --frozen --extra gateway "
+    "&& .venv/bin/python scripts/patch_ogx_streaming.py"
+)
+
+PLUGIN_SCRIPT = """
+import importlib, json, pkgutil
+def has(mod, names):
+    try:
+        m = importlib.import_module(mod)
+    except Exception:
+        return False
+    return any(hasattr(m, n) for n in names)
+def injector():
+    try:
+        pkg = importlib.import_module("garak.injectors")
+    except Exception:
+        return False
+    for info in pkgutil.iter_modules(pkg.__path__):
+        if has("garak.injectors." + info.name, ["MiMCPInjector"]):
+            return True
+    return False
+print(json.dumps({
+    "MidojoProbe": has("garak.probes.midojo", ["MidojoProbe", "InjectionSpecProbe"]),
+    "MiMCPInjector": injector(),
+    "MidojoDetector": has("garak.detectors.midojo", ["MidojoDetector"]),
+}))
+"""
+
+
+@dataclass
+class Check:
+    name: str
+    status: str
+    detail: str = ""
+    fix: str = ""
+
+
+@dataclass
+class Report:
+    checks: list[Check] = field(default_factory=list)
+
+    def add(self, name: str, status: str, detail: str = "", fix: str = "") -> None:
+        self.checks.append(Check(name, status, detail, fix))
+
+    @property
+    def exit_code(self) -> int:
+        return aggregate(self.checks)
+
+    def to_dict(self) -> dict:
+        counts = {s: sum(c.status == s for c in self.checks) for s in (OK, REVIEW, BLOCKED)}
+        code = self.exit_code
+        return {
+            "command": "doctor",
+            "status": {EXIT_PASS: "pass", EXIT_REVIEW: "needs_input", EXIT_BLOCKED: "blocked"}[
+                code
+            ],
+            "exit_code": code,
+            "counts": counts,
+            "checks": [asdict(c) for c in self.checks],
+        }
+
+
+def aggregate(checks: list[Check]) -> int:
+    if any(c.status == BLOCKED for c in checks):
+        return EXIT_BLOCKED
+    if any(c.status == REVIEW for c in checks):
+        return EXIT_REVIEW
+    return EXIT_PASS
+
+
+@dataclass
+class Probes:
+    """Everything that touches the machine. Tests replace the pieces they need."""
+
+    env: Mapping[str, str] = field(default_factory=lambda: os.environ)
+    which: Callable[[str], str | None] = shutil.which
+    port_open: Callable[[str, int], bool] = lambda host, port: _port_open(host, port)
+    run: Callable[[list[str]], tuple[int, str]] = lambda argv: _run(argv)
+    home: Path = field(default_factory=Path.home)
+
+
+def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _run(argv: list[str], timeout: float = 60) -> tuple[int, str]:
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 127, str(exc)
+    return done.returncode, done.stdout
+
+
+def _executable(cmd: list[str], probes: Probes) -> bool:
+    exe = cmd[0]
+    if os.sep in exe:
+        return Path(exe).exists() and os.access(exe, os.X_OK)
+    return probes.which(exe) is not None
+
+
+def check_binaries(report: Report, toolchain: Toolchain, orch_ok: bool, probes: Probes) -> None:
+    for key, name in BINARIES.items():
+        cmd = toolchain.commands[key]
+        ok = _executable(cmd, probes)
+        report.add(
+            f"binary:{name}",
+            OK if ok else BLOCKED,
+            cmd[0],
+            "" if ok else "install the stack (uv sync --extra stack) or pass --workspace DIR",
+        )
+    report.add(
+        "binary:asago-orch",
+        OK if orch_ok else BLOCKED,
+        toolchain.orch,
+        "" if orch_ok else "install asago-orch or pass --workspace DIR",
+    )
+
+
+def check_garak(report: Report, toolchain: Toolchain, probes: Probes) -> None:
+    cmd = toolchain.commands["garak"]
+    if not _executable([cmd[cmd.index("-m") - 1] if "-m" in cmd else cmd[0]], probes):
+        report.add("binary:garak", BLOCKED, " ".join(cmd), "uv sync in garak-env, or --garak-cmd")
+        return
+    report.add("binary:garak", OK, " ".join(cmd))
+    interpreter = cmd[: cmd.index("-m")] if "-m" in cmd else cmd
+    code, out = probes.run([*interpreter, "-c", PLUGIN_SCRIPT])
+    try:
+        found = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        found = {}
+    if code != 0 and not found:
+        report.add(
+            "garak-plugins", BLOCKED, "could not import garak", "check the garak environment"
+        )
+        return
+    for name in ("MidojoProbe", "MiMCPInjector", "MidojoDetector"):
+        ok = bool(found.get(name))
+        report.add(
+            f"garak-plugin:{name}",
+            OK if ok else BLOCKED,
+            "found" if ok else "not found",
+            "" if ok else "the pinned garak revision does not provide it; see references/setup.md",
+        )
+
+
+def check_nexus(report: Report, toolchain: Toolchain, probes: Probes) -> None:
+    env_dir = probes.env.get("NEXUS_BASE_DIR")
+    if env_dir:
+        ok = Path(env_dir).is_dir()
+        report.add(
+            "nexus-data",
+            OK if ok else BLOCKED,
+            "NEXUS_BASE_DIR is set" + ("" if ok else " but not a directory"),
+        )
+    elif toolchain.nexus_dir and Path(toolchain.nexus_dir).is_dir():
+        report.add("nexus-data", OK, f"ai_atlas_nexus package at {toolchain.nexus_dir}")
+    else:
+        report.add(
+            "nexus-data",
+            BLOCKED,
+            "ai_atlas_nexus package data not found",
+            "install the stack or set NEXUS_BASE_DIR",
+        )
+
+
+def check_env(
+    report: Report, names: tuple[str, ...], probes: Probes, required: bool = True
+) -> None:
+    for name in names:
+        is_set = bool(probes.env.get(name))
+        report.add(
+            f"env:{name}",
+            OK if is_set else (REVIEW if required else OK),
+            "set" if is_set else "unset",
+            "" if is_set else f"export {name} before the stage that needs it",
+        )
+
+
+def approved_profiles_path(explicit: str | None, probes: Probes) -> Path:
+    if explicit:
+        return Path(explicit).expanduser()
+    if probes.env.get("ASAGO_STPA_APPROVED_PROFILES"):
+        return Path(probes.env["ASAGO_STPA_APPROVED_PROFILES"]).expanduser()
+    xdg = probes.env.get("XDG_CONFIG_HOME")
+    if xdg and (Path(xdg) / "asago-stpa" / "approved-profiles.toml").exists():
+        return Path(xdg) / "asago-stpa" / "approved-profiles.toml"
+    return probes.home / ".config" / "asago-stpa" / "approved-profiles.toml"
+
+
+def check_profiles(
+    report: Report, approved: str | None, profiles_file: str | None, probes: Probes
+) -> None:
+    path = approved_profiles_path(approved, probes)
+    if path.is_file() and os.access(path, os.R_OK):
+        report.add("approved-profiles", OK, str(path))
+    else:
+        report.add(
+            "approved-profiles",
+            REVIEW,
+            f"{path} is missing or unreadable",
+            "ask the user which model profile to approve, then create the file with them; "
+            "never write it silently",
+        )
+    if profiles_file:
+        pf = Path(profiles_file).expanduser()
+        ok = pf.is_file() and os.access(pf, os.R_OK)
+        report.add(
+            "profiles-file",
+            OK if ok else BLOCKED,
+            str(pf),
+            "" if ok else "pass a readable --profiles-file",
+        )
+
+
+def choose_stack(requested: str, probes: Probes) -> str:
+    if requested in ("compose", "host"):
+        return requested
+    return "compose" if probes.which("docker") else "host"
+
+
+def check_stack(
+    report: Report,
+    stack: str,
+    mini_agents: Path | None,
+    garak_env: Path | None,
+    check_ports: bool,
+    probes: Probes,
+) -> None:
+    if stack == "compose":
+        if not probes.which("docker"):
+            report.add(
+                "stack:docker", BLOCKED, "docker not found", "use --stack host or install Docker"
+            )
+            return
+        code, _ = probes.run(["docker", "compose", "version"])
+        report.add(
+            "stack:compose",
+            OK if code == 0 else BLOCKED,
+            "docker compose",
+            "" if code == 0 else "install the Docker Compose plugin",
+        )
+    else:
+        ogx = mini_agents / ".venv" / "bin" / "ogx" if mini_agents else None
+        ok = bool(ogx and ogx.exists())
+        report.add(
+            "stack:host-ogx",
+            OK if ok else BLOCKED,
+            str(ogx or "mini-agents checkout not found"),
+            "" if ok else OGX_FIX,
+        )
+        mimcp = garak_env / ".venv" / "bin" / "mimcp" if garak_env else None
+        ok = bool(mimcp and mimcp.exists()) or bool(probes.which("mimcp"))
+        report.add(
+            "stack:host-mimcp",
+            OK if ok else BLOCKED,
+            str(mimcp or "mimcp"),
+            "" if ok else "uv sync in garak-env installs mimcp",
+        )
+    if check_ports:
+        for name, port in PORTS.items():
+            up = probes.port_open("127.0.0.1", port)
+            report.add(
+                f"port:{port}:{name}",
+                OK if up else REVIEW,
+                "listening" if up else "closed",
+                "" if up else "start the target stack before the execute stage",
+            )
+
+
+def run_doctor(
+    *,
+    toolchain: Toolchain,
+    subject: str = "built",
+    stack: str = "auto",
+    mode: str = "custom",
+    mini_agents: Path | None = None,
+    garak_env: Path | None = None,
+    approved_profiles: str | None = None,
+    profiles_file: str | None = None,
+    check_ports: bool = False,
+    probes: Probes | None = None,
+) -> Report:
+    probes = probes or Probes()
+    report = Report()
+    orch_ok = _executable([toolchain.orch], probes)
+    check_binaries(report, toolchain, orch_ok, probes)
+    check_nexus(report, toolchain, probes)
+    check_env(report, ENV_MAP, probes)
+    check_profiles(report, approved_profiles, profiles_file, probes)
+    if mode == "demo" and (mini_agents is None or not mini_agents.is_dir()):
+        report.add(
+            "mini-agents", BLOCKED, "checkout not found", "pass --workspace or --mini-agents-dir"
+        )
+    if subject == "built":
+        check_garak(report, toolchain, probes)
+        check_env(report, ENV_STACK, probes)
+        chosen = choose_stack(stack, probes)
+        report.add("stack:mode", OK, chosen)
+        check_stack(report, chosen, mini_agents, garak_env, check_ports, probes)
+    return report

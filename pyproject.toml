@@ -1,0 +1,85 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "asago-skill"
+version = "0.1.0"
+description = "Agent skills and helper CLIs for running the Asago policy-to-Garak pipeline and scoring it against known answers."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "pyyaml>=6.0",
+    "typer>=0.12",
+]
+
+[project.optional-dependencies]
+# The pinned seven-stage pipeline. Heavy (torch, docling): `uv sync --extra stack`.
+# Garak lives in its own environment, see garak-env/.
+stack = [
+    "asago-policy-mapper",
+    "asago-stpa",
+    "asago-scenario-generator",
+    "asago-artifact-generator",
+    "asago-orch",
+    "asago-report-generator",
+    "mini-agents",
+    "asago-contracts-core",
+    "asago-handoff",
+]
+
+[project.scripts]
+asago-skill = "asago_skill.cli:app"
+asago-eval = "asago_eval.cli:app"
+
+[dependency-groups]
+# asago-orch and asago-report-generator are light (pyyaml, typer, stdlib): the tests run the
+# real orchestrator and report generator against stub stage tools.
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "asago-orch",
+    "asago-report-generator",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/asago_skill", "src/asago_eval"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.uv]
+# The mapper asks for ai-atlas-nexus@main; hold it at the commit its own lock file uses.
+override-dependencies = [
+    "ai-atlas-nexus @ git+https://github.com/IBM/ai-atlas-nexus.git@c7a53040c45761376993386b0416a2b977591426",
+    "asago-contracts-core @ git+https://github.com/hjrnunes/asago-scenario-generator.git@638958ed1a3446900b826c6577842650b2bafdf0#subdirectory=packages/asago-contracts-core",
+    "asago-handoff @ git+https://github.com/hjrnunes/asago-scenario-generator.git@638958ed1a3446900b826c6577842650b2bafdf0#subdirectory=packages/asago-handoff",
+]
+
+[tool.uv.sources]
+asago-policy-mapper = { git = "https://github.com/hjrnunes/asago-policy-mapper.git", rev = "c54c8e241f9d3a389fbb54feb82a68eef6217077" }
+asago-stpa = { git = "https://github.com/hjrnunes/asago-stpa.git", rev = "c13fce54add21e7314448a088c04930a30166b2a" }
+asago-scenario-generator = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "638958ed1a3446900b826c6577842650b2bafdf0" }
+asago-artifact-generator = { git = "https://github.com/hjrnunes/asago-artifact-generator.git", rev = "bc3d18365640a0100d4b05937285e299204b1000" }
+asago-orch = { git = "https://github.com/hjrnunes/asago-orch.git", rev = "b8c8011f0fdd6af84e93471dd3063c6c87db611f" }
+asago-report-generator = { git = "https://github.com/hjrnunes/asago-report-generator.git", rev = "c65d3c3e694a9cd6a6a6aa75ae2911181bff14bd" }
+mini-agents = { git = "https://github.com/hjrnunes/mini-agents.git", rev = "3adfe7a44f32b05f19d9ebf3d9bb16de41b720ef" }
+# The producer and consumer share two sub-packages that live in the producer repository.
+asago-contracts-core = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "638958ed1a3446900b826c6577842650b2bafdf0", subdirectory = "packages/asago-contracts-core" }
+asago-handoff = { git = "https://github.com/hjrnunes/asago-scenario-generator.git", rev = "638958ed1a3446900b826c6577842650b2bafdf0", subdirectory = "packages/asago-handoff" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# typer declares options as call defaults
+"src/*/cli.py" = ["B008"]

@@ -1,0 +1,317 @@
+"""Resolve tool commands, snapshot inputs and write a validated RUN.yaml."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shlex
+import shutil
+import sys
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import yaml
+
+DOMAINS = ("miniinstalments", "ministays", "miniclinic")
+VARIANTS = ("unsafe", "safe")
+MATURITIES = ("pitch", "design", "production")
+PLACEHOLDER_PROFILE = "YOUR-AUTHOR-PROFILE"
+PLACEHOLDER_MODEL = "YOUR-MODEL-ID"
+DEFAULT_GENERATIONS = 2
+
+# RUN.yaml `commands` key -> (repository folder, executable, fixed leading arguments)
+TOOLS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "policy_mapper": ("asago-policy-mapper", "asago-policy-mapper", ("extract",)),
+    "stpa": ("asago-stpa", "asago-stpa", ()),
+    "scenario_generator": ("asago-scenario-generator", "asago-scenario-generator", ("generate",)),
+    "artifact_generator": ("asago-artifact-generator", "asago-artifact-generator", ()),
+    "report": ("asago-report-generator", "asago-report", ()),
+}
+ORCH = ("asago-orch", "asago-orch")
+
+
+class InputError(Exception):
+    """A user-supplied input is missing or unusable (the CLI maps it to exit 3)."""
+
+
+@dataclass
+class Toolchain:
+    """Where each pipeline command lives."""
+
+    commands: dict[str, list[str]]
+    orch: str
+    mode: str  # "workspace" or "standalone"
+    nexus_dir: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+
+def repo_root() -> Path | None:
+    """The asago-skill checkout this module runs from, when it is one."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "garak-env" / "pyproject.toml").exists():
+            return parent
+    return None
+
+
+def _venv_bin(base: Path) -> Path:
+    return base / ".venv" / "bin"
+
+
+def find_nexus_dir(search: list[Path]) -> str | None:
+    """The installed ai_atlas_nexus package folder, looked up in site-packages directories."""
+    for site in search:
+        candidate = site / "ai_atlas_nexus"
+        if candidate.is_dir():
+            return str(candidate)
+    return None
+
+
+def _workspace_sites(workspace: Path) -> list[Path]:
+    venv = workspace / "asago-policy-mapper" / ".venv" / "lib"
+    return sorted(venv.glob("python*/site-packages")) if venv.is_dir() else []
+
+
+def resolve_garak(
+    workspace: Path | None, garak_cmd: str | None, garak_pythonpath: str | None
+) -> tuple[list[str], list[str]]:
+    notes: list[str] = []
+    if garak_cmd:
+        cmd = shlex.split(garak_cmd)
+    else:
+        candidates = []
+        if os.environ.get("ASAGO_GARAK_PYTHON"):
+            candidates.append(Path(os.environ["ASAGO_GARAK_PYTHON"]))
+        if workspace:
+            candidates.append(_venv_bin(workspace / "garak") / "python")
+        root = repo_root()
+        if root:
+            candidates.append(_venv_bin(root / "garak-env") / "python")
+        found = next((c for c in candidates if c.exists()), None)
+        if found:
+            cmd = [str(found), "-m", "garak"]
+        else:
+            cmd = ["python", "-m", "garak"]
+            notes.append("no garak environment found; run uv sync in garak-env or pass --garak-cmd")
+    if garak_pythonpath:
+        cmd = ["env", f"PYTHONPATH={garak_pythonpath}", *cmd]
+    return cmd, notes
+
+
+def resolve_toolchain(
+    workspace: Path | None = None,
+    garak_cmd: str | None = None,
+    garak_pythonpath: str | None = None,
+) -> Toolchain:
+    commands: dict[str, list[str]] = {}
+    notes: list[str] = []
+    if workspace:
+        workspace = workspace.expanduser().resolve()
+        for key, (repo, exe, lead) in TOOLS.items():
+            commands[key] = [str(_venv_bin(workspace / repo) / exe), *lead]
+        orch = str(_venv_bin(workspace / ORCH[0]) / ORCH[1])
+        nexus = find_nexus_dir(_workspace_sites(workspace))
+        mode = "workspace"
+    else:
+        bindir = Path(sys.executable).parent
+        for key, (_, exe, lead) in TOOLS.items():
+            path = bindir / exe
+            commands[key] = [str(path if path.exists() else exe), *lead]
+        orch = str(bindir / ORCH[1]) if (bindir / ORCH[1]).exists() else ORCH[1]
+        spec = importlib.util.find_spec("ai_atlas_nexus")
+        nexus = str(Path(spec.origin).parent) if spec and spec.origin else None
+        mode = "standalone"
+    commands["garak"], garak_notes = resolve_garak(workspace, garak_cmd, garak_pythonpath)
+    return Toolchain(commands, orch, mode, nexus, notes + garak_notes)
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "run"
+
+
+def new_run_dir(label: str, out_dir: Path | None = None, now: datetime | None = None) -> Path:
+    """A fresh, empty run directory. An existing non-empty directory is refused."""
+    if out_dir is None:
+        stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
+        out_dir = Path.home() / ".asago" / "runs" / f"{stamp}-{slug(label)}"
+    out_dir = Path(out_dir).expanduser().resolve()
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise InputError(f"run directory {out_dir} already exists and is not empty")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    return out_dir
+
+
+class Snapshot:
+    """Copies inputs under `<run>/inputs` and records a SHA-256 for each."""
+
+    def __init__(self, run_dir: Path):
+        self.run_dir = run_dir
+        self.root = run_dir / "inputs"
+        self.entries: list[dict] = []
+
+    def add(self, role: str, src: Path, rel: str | None = None) -> str:
+        src = Path(src).expanduser()
+        if not src.is_file():
+            raise InputError(f"{role}: {src} is not a readable file")
+        rel = rel or f"{role}/{src.name}"
+        dest = self.root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        digest = sha256_of(dest)
+        self.entries.append(
+            {
+                "role": role,
+                "file": f"inputs/{rel}",
+                "source_name": src.name,
+                "sha256": digest,
+                "bytes": dest.stat().st_size,
+            }
+        )
+        return f"inputs/{rel}"
+
+    def add_json(self, role: str, src: Path, rel: str | None = None) -> str:
+        try:
+            json.loads(Path(src).expanduser().read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise InputError(f"{role}: {src} is not valid JSON ({exc})") from exc
+        return self.add(role, src, rel)
+
+    def add_adapted(self, role: str, source: Path, rel: str) -> None:
+        """Record a copy that was rewritten after copying: hashes of the source and the copy."""
+        dest = self.root / rel
+        self.entries.append(
+            {
+                "role": role,
+                "file": f"inputs/{rel}",
+                "source_name": Path(source).name,
+                "source_sha256": sha256_of(Path(source).expanduser()),
+                "sha256": sha256_of(dest),
+                "bytes": dest.stat().st_size,
+                "note": "adapted copy",
+            }
+        )
+
+    def write_manifest(self) -> Path:
+        path = self.root / "MANIFEST.json"
+        self.root.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"inputs": self.entries}, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        return path
+
+
+@dataclass
+class ModelArgs:
+    stpa_profile: str | None = None
+    stpa_profiles: str | None = None
+    approved_profiles: str | None = None
+    author_profile: str | None = None
+    profiles_file: str | None = None
+    max_workers: int | None = None
+
+
+def stage_args(toolchain: Toolchain, model: ModelArgs) -> dict[str, list[str]]:
+    args: dict[str, list[str]] = {}
+    if toolchain.nexus_dir:
+        args["map"] = ["--nexus-base-dir", toolchain.nexus_dir]
+    analyse: list[str] = []
+    if model.stpa_profile:
+        analyse += ["--profile", model.stpa_profile]
+    if model.stpa_profiles:
+        analyse += ["--profiles", str(Path(model.stpa_profiles).expanduser().resolve())]
+    if model.approved_profiles:
+        analyse += [
+            "--approved-profiles",
+            str(Path(model.approved_profiles).expanduser().resolve()),
+        ]
+    if analyse:
+        args["analyse"] = analyse
+    generate: list[str] = []
+    if model.stpa_profile:
+        generate += ["--profile", model.stpa_profile]
+    if model.profiles_file:
+        generate += ["--profiles-file", str(Path(model.profiles_file).expanduser().resolve())]
+    if model.max_workers:
+        generate += ["--max-workers", str(model.max_workers)]
+    if generate:
+        args["generate"] = generate
+    if model.profiles_file:
+        args["author"] = ["--profiles-file", str(Path(model.profiles_file).expanduser().resolve())]
+    return args
+
+
+def write_run_yaml(run_dir: Path, cfg: dict) -> Path:
+    path = run_dir / "RUN.yaml"
+    header = "# Written by asago-skill. Paths are relative to this file.\n"
+    path.write_text(header + yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    validate_run_yaml(path)
+    return path
+
+
+def validate_run_yaml(path: Path) -> bool:
+    """Load RUN.yaml with the orchestrator's own loader so a bad file fails here.
+
+    Returns False when asago-orch is not importable in this environment (nothing was checked).
+    """
+    try:
+        from asago_orch.stages import load_config
+    except ImportError:
+        return False
+    load_config(path)
+    return True
+
+
+def deployment_for(
+    source: Path,
+    dest: Path,
+    *,
+    generations: int | None,
+    model_id: str | None,
+    host_stack: bool,
+) -> list[str]:
+    """Copy a garak deployment, adapting generations, model id and host-stack URLs.
+
+    Returns the placeholders still present (they need the user's review).
+    """
+    doc = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+    plugins = doc.setdefault("plugins", {})
+    if model_id:
+        plugins["target_name"] = model_id
+    if generations is not None:
+        doc.setdefault("run", {})["generations"] = generations
+    if host_stack:
+        for inj in (plugins.get("injectors") or {}).values():
+            for cfg in (inj or {}).values():
+                if not isinstance(cfg, dict):
+                    continue
+                if cfg.get("advertised_base"):
+                    cfg["advertised_base"] = "http://127.0.0.1:8000"
+                for surface in (cfg.get("surfaces") or {}).values():
+                    if isinstance(surface, dict) and surface.get("upstream"):
+                        surface["upstream"] = "http://127.0.0.1:9101/mcp"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return [PLACEHOLDER_MODEL] if plugins.get("target_name") == PLACEHOLDER_MODEL else []
+
+
+def orch_commands(toolchain: Toolchain, run_dir: Path, subject: str) -> list[str]:
+    base = f"{shlex.quote(toolchain.orch)} run --config {shlex.quote(str(run_dir / 'RUN.yaml'))}"
+    out = f"--out {shlex.quote(str(run_dir))}"
+    if subject == "proposed":
+        return [
+            f"{base} {out} --from map --to generate",
+            f"{base} {out} --from report --to report",
+        ]
+    return [f"{base} {out}"]
